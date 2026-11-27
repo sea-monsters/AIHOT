@@ -87,8 +87,12 @@ try{
   record(`${width}: initially closed source rejects focus`,await evaluate(`(()=>{const e=document.querySelector('${item}'),a=e.querySelector('.paper-item-source a');a.focus();return e.querySelector('.paper-item-content').hidden&&document.activeElement!==a&&a.getClientRects().length===0})()`));
   record(`${width}: no horizontal overflow`,await evaluate('document.documentElement.scrollWidth<=innerWidth'));
   await evaluate(`document.querySelector('${item}').scrollIntoView({block:'start',behavior:'instant'})`);await screenshot('paper-'+width+'-collapsed');
+  const rowBox=()=>evaluate(`(()=>{const e=document.querySelector('${item}'),r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,w:r.width,h:r.height,outline:s.outlineColor}})()`);
+  const beforeHover=await rowBox();
   const hoverReads=requests.filter(r=>r.path.startsWith('/api/site/research/papers/')).length;
   const hoverPoint=await evaluate(`(()=>{const e=document.querySelector('${toggle}'),r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...hoverPoint});await pause(180);
+  const hovered=await rowBox();
+  record(`${width}: card hover adds a visible outline without moving either edge`,hovered.outline!==beforeHover.outline&&['x','y','w','h'].every(k=>hovered[k]===beforeHover[k]));
   record(`${width}: folded hover does not read, fetch details or contact external services`,mutations.length===beforeMutations&&requests.filter(r=>r.path.startsWith('/api/site/research/papers/')).length===hoverReads&&outbound===0);
 
   await click(toggle);await settled();record(`${width}: native pointer opens complete saved abstract`,await evaluate(`document.querySelector('${item} .paper-item-abstract').textContent===${JSON.stringify(abstract)}`));

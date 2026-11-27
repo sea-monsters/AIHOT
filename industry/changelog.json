@@ -1,8 +1,29 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-11-27T15:32:21Z",
+  "latestVersion": "2026-11-27T15:41:38Z",
   "releases": [
+    {
+      "id": "hkis-upstream-paper-card-feedback-20261127",
+      "at": "2026-11-27T15:41:38Z",
+      "kind": "upstream",
+      "basis": "record",
+      "title": "论文条目加入轻量卡片反馈",
+      "body": [
+        "悬停和键盘聚焦时显示条目轮廓；按下实际链接、按钮或选择控件时有轻微底色响应。保留批量选中的底色与原有焦点。",
+        "不改变列表密度或整卡点击行为；保留手机布局和原抽屉，系统减少动态效果时不播放过渡。"
+      ],
+      "sources": [
+        {
+          "label": "AIHOT 卡片动效来源",
+          "url": "https://github.com/KKKKhazix/AIHOT/commit/5a59b8e1b5e3a06fab83e7f300f59edce34c9a14"
+        },
+        {
+          "label": "本站选择性适配记录",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-selective-motion.md"
+        }
+      ]
+    },
     {
       "id": "hkis-upstream-motion-20261126",
       "at": "2026-11-27T15:32:21Z",

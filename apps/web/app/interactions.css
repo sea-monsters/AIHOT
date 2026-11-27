@@ -97,3 +97,17 @@
 .ai-dialog[open],.web-search-dialog[open]{animation:control-dialog-enter var(--interaction-duration) var(--interaction-ease)}
 @keyframes control-dialog-enter{from{opacity:.9;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:1119px){.reading-control-panel[data-open=true]{animation:reading-reveal var(--interaction-duration) var(--interaction-ease)}}
+
+/* Shared paper rows borrow card feedback, not a larger hit area or moving layout. */
+.research-card.paper-item{
+ border-radius:var(--radius-control);
+ outline:1px solid transparent;outline-offset:-1px;
+ transition:background-color var(--interaction-duration) var(--interaction-ease),outline-color var(--interaction-duration) var(--interaction-ease)
+}
+@media(hover:hover){
+ .research-card.paper-item:hover{outline-color:var(--line-strong)}
+ .research-card.paper-item:not([data-selected=true]):hover{background-color:var(--surface-2)}
+}
+.research-card.paper-item:has(:focus-visible){outline-color:var(--accent)}
+.research-card.paper-item:has(:is(a[href],button:not(:disabled),input:not(:disabled)):not([aria-disabled=true]):active){outline-color:var(--accent)}
+.research-card.paper-item:not([data-selected=true]):has(:is(a[href],button:not(:disabled),input:not(:disabled)):not([aria-disabled=true]):active){background-color:var(--accent-soft)}
