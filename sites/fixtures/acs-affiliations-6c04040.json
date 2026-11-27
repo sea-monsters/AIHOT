@@ -1,0 +1,152 @@
+{
+  "doi": "10.1021/acs.nanolett.6c04040",
+  "title": "Mapping Coupled Lattice Disorders at the Nanoscale via Infrared Near-Field Spectroscopy",
+  "url": "https://pubs.acs.org/nalefd/article/doi/10.1021/acs.nanolett.6c04040/5477193/Mapping-Coupled-Lattice-Disorders-at-the-Nanoscale",
+  "publisher": "ACS",
+  "journal": "Nano Letters",
+  "sourceId": "acs-nanoletters",
+  "issn": "",
+  "publishedAt": "2026-11-26",
+  "datePrecision": "day",
+  "authors": [
+    {
+      "name": "Ying Liao",
+      "first": true,
+      "source": "crossref",
+      "affiliations": [
+        "Suzhou National Laboratory , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "Rao Fu",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "Chinese Academy of Sciences , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "Mengfei Xue",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "Suzhou National Laboratory , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "Wentao Song",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "Chinese Academy of Sciences , , , ,",
+        "University of Science and Technology of China , , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "Jiarong Guo",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "Chinese Academy of Sciences , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "Yang Wang",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "Jiangsu Institute of Advanced Semiconductors (IASEMI) , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "You Wu",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "Suzhou National Laboratory , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "Bo Wang",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "Chinese Academy of Sciences , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "Wei Wang",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "ChangXin Memory Technologies, Inc. , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "Guobin Wang",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "Jiangsu Institute of Advanced Semiconductors (IASEMI) , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "Runkun Chen",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "Suzhou National Laboratory , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    },
+    {
+      "name": "Jianing Chen",
+      "first": false,
+      "source": "crossref",
+      "affiliations": [
+        "Chinese Academy of Sciences , , ,",
+        "University of Chinese Academy of Sciences , , ,"
+      ],
+      "orcid": null,
+      "corresponding": null
+    }
+  ],
+  "affiliations": [
+    "Suzhou National Laboratory , , ,",
+    "Chinese Academy of Sciences , , ,",
+    "Chinese Academy of Sciences , , , ,",
+    "University of Science and Technology of China , , , ,",
+    "Jiangsu Institute of Advanced Semiconductors (IASEMI) , , ,",
+    "ChangXin Memory Technologies, Inc. , , ,",
+    "University of Chinese Academy of Sciences , , ,"
+  ],
+  "abstract": null,
+  "keywords": [],
+  "provenance": {
+    "recordType": "journal-article",
+    "affiliations": "crossref"
+  },
+  "sourceIndexedAt": null,
+  "discovery": "crossref"
+}

@@ -19,3 +19,35 @@ test('local recovery actually rejects source records with a different DOI',async
 test('duplicate DOI responses quarantine conflicting works without blocking unrelated exact matches',async()=>{const f=fixture();try{const one=await savePaper(f.db,base());const two=await savePaper(f.db,{...base(),doi:'10.9999/two',url:'https://doi.org/10.9999/two',title:'Different second paper'});const before=await metadataProtectedSnapshot(f.db);const result=await metadataStep(f.db,f.env,'owner','openalex',true,async()=>Response.json({results:[oa(),{...oa(),id:'https://openalex.org/W999'},oa('10.9999/two')]}));assert.equal(result.status,'completed');assert.equal(result.conflicts.length,1);assert.equal(result.protectedUnchanged,true);assert.equal(await metadataProtectedSnapshot(f.db),before);const a=paperMetadata(rowPaper(f.sql.prepare('SELECT * FROM research_papers WHERE id=?').get(one.id))),b=paperMetadata(rowPaper(f.sql.prepare('SELECT * FROM research_papers WHERE id=?').get(two.id)));assert.equal(a.institutions.length,0);assert.equal(a.institutionStatus,'conflict');assert.equal(a.providerConflicts[0].records.length,2);assert.equal(b.institutions.length,1);assert.equal(f.sql.prepare('SELECT requests FROM research_keyword_jobs').get()!.requests,1);}finally{f.sql.close()}});
 test('foreign or absent DOI still rejects entire batch before cache/write; sparse conflict never supplies author roles',()=>{assert.throws(()=>checkedOpenAlexBatch({results:[oa('10.9999/foreign')]},['10.9999/one']),(e:any)=>e.code==='metadata_unrequested_doi');assert.throws(()=>checkedOpenAlexBatch({results:[{...oa(),doi:null}]},['10.9999/one']),(e:any)=>e.code==='metadata_unrequested_doi');const q=openAlexSourceForMatches([oa(),{...oa(),id:'https://openalex.org/W999'}],'10.9999/one','now');assert.deepEqual(q.authors,[]);assert.deepEqual(q.types,[]);assert.equal(q.status,'ambiguous_doi');});
 test('exact source-bound raw labels deduplicate independent of source order; unrelated raw remains partial',()=>{const mapped=sourceMetadata('openalex',oa(),'oa','now'),raw={provider:'crossref',recordUrl:'cr',authors:[{name:'A',index:0,raw:['Department One, University A, City'],institutions:[]}]};for(const sources of [[raw,mapped],[mapped,raw]]){const p=base();p.provenance.metadataEvidence=mergeMetadata(null,sources,'now');assert.equal(paperOrganizations(p).length,1);assert.equal(paperMetadata(p).institutionStatus,'found');assert.equal(paperOrganizations(p)[0].evidence[0].rawAffiliations[0],'Department One, University A, City');p.affiliations=['Different Laboratory'];assert.equal(paperOrganizations(p).length,2);assert.equal(paperMetadata(p).institutionStatus,'partial');}});
+
+test('ACS affiliation projection preserves all 14 direct bindings, legal punctuation and legacy filters',async()=>{
+ const p=JSON.parse(readFileSync('sites/fixtures/acs-affiliations-6c04040.json','utf8'));
+ p.provenance.metadataEvidence=mergeMetadata(null,[sourceMetadata('crossref',{type:'journal-article',author:p.authors.map((a:any)=>({name:a.name,affiliation:a.affiliations.map((name:string)=>({name}))}))},'https://api.crossref.org/works/10.1021%2Facs.nanolett.6c04040','2026-11-27')],'2026-11-27');
+ const before=JSON.stringify(p),m=paperMetadata(p),orgs=m.institutions;
+ assert.equal(m.institutionStatus,'partial');assert.equal(p.authors.length,12);assert.equal(p.affiliations.length,7);
+ assert.deepEqual(orgs.map(i=>[i.label,i.evidence.length]),[['Suzhou National Laboratory',4],['Chinese Academy of Sciences',5],['University of Science and Technology of China',1],['Jiangsu Institute of Advanced Semiconductors (IASEMI)',2],['ChangXin Memory Technologies, Inc.',1],['University of Chinese Academy of Sciences',1]]);
+ assert.deepEqual(orgs.filter(i=>i.normalized).map(i=>i.identity),['https://ror.org/034t30j35','https://ror.org/04c4dkn09','https://ror.org/05qbk4x57']);
+ for(const i of orgs)for(const e of i.evidence)assert.deepEqual(e.rawAffiliations,p.authors.find((a:any)=>a.name===e.author).affiliations.filter((s:string)=>s.startsWith(i.label)));
+ for(const [idx,author] of [[2,'Wentao Song'],[5,'Jianing Chen']] as const){assert.equal(orgs[idx].evidence[0].author,author);assert.ok(orgs[1].evidence.some((e:any)=>e.author===author));}
+ const legacy=['org:62618df2a186bbe8','org:013a0759b675ab4a','org:580cc804afe1e749','org:967a571483ec5579','org:6e0bb93c87d57382','org:06a59e7189d0cd2b'];
+ for(const id of [...legacy,...orgs.map(i=>i.id)])assert.equal(matchesResearchTheme(p,id),true);
+ assert.equal(JSON.stringify(p),before);
+ const f=fixture();try{await savePaper(f.db,p,'2026-11-27T00:00:00Z');const original=await metadataProtectedSnapshot(f.db);
+ const d=(await readHkis(f.db,'owner',{section:'papers',id:p.doi,limit:10})).items[0]!.data as any;
+ assert.deepEqual(d.affiliations,p.affiliations);assert.deepEqual(d.metadata.institutions,orgs);
+ assert.equal((await readHkis(f.db,'owner',{section:'papers',topic:legacy[2],limit:10})).items.length,1);
+ assert.equal((await readHkis(f.db,'owner',{section:'papers',topic:orgs[2].id,limit:10})).items.length,1);
+ assert.equal(await metadataProtectedSnapshot(f.db),original);}finally{f.sql.close()}
+});
+
+test('partial provider assignments never hide or assign an unrelated raw affiliation',()=>{
+ const p=base(),raw={id:'https://openalex.org/W123',doi:'https://doi.org/'+p.doi,authorships:[{raw_author_name:'A',raw_affiliation_strings:['Campus One','Other Laboratory'],affiliations:[{raw_affiliation_string:'Campus One',institution_ids:['https://openalex.org/I123']}],institutions:[{display_name:'Named Institute',id:'https://openalex.org/I123'}]}]};
+ const cr=sourceMetadata('crossref',{author:[{name:'A',affiliation:[{name:'Campus One',id:[{'id-type':'ror',id:'https://ror.org/012345678'}]},{name:'Other Laboratory',id:[{'id-type':'OTHER',id:'fake'}]}]}]},'cr','now');
+ const oa=sourceMetadata('openalex',{...raw,authorships:raw.authorships.map(a=>({...a,institutions:a.institutions.map(i=>({...i,ror:'https://ror.org/012345678'}))}))},'oa','now');
+ p.provenance.metadataEvidence=mergeMetadata(null,[cr,oa],'now');
+ const {institutions,institutionStatus}=paperMetadata(p);assert.equal(institutionStatus,'partial');assert.equal(institutions.length,2);
+ assert.deepEqual(institutions.find(i=>i.normalized).evidence.map((e:any)=>e.rawAffiliations),[['Campus One'],['Campus One']]);
+ assert.deepEqual(institutions.find(i=>!i.normalized).evidence.map((e:any)=>e.rawAffiliations),[['Other Laboratory'],['Other Laboratory']]);
+ const noLinks=sourceMetadata('openalex',{authorships:[{...raw.authorships[0],raw_affiliation_strings:['Other Laboratory'],affiliations:[]}]},'oa','now');
+ p.provenance.metadataEvidence=mergeMetadata(null,[noLinks],'now');assert.equal(paperMetadata(p).institutionStatus,'partial');
+});

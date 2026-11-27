@@ -1,3 +1,4 @@
+import {affiliationLabels} from '@aihot/industry/affiliation-display';
 import {PaperText} from './PaperText';
 import {useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import {Link} from 'react-router';
@@ -23,7 +24,7 @@ export function PaperItem({paper:p,className='',heading=2,prefix='',lazy=false,d
  },[open,lazy,p.id,revision,detailPath,retry]);
  const data=lazy?(detail?.key===JSON.stringify([p.id,revision,detailPath])?detail.value:null):p,source=paperSource(data?.doi??p.doi,data?.url??p.url),Heading=`h${heading}` as 'h2'|'h3'|'h4';
  const authorsWords=paperWords(p.keywords),categories=paperWords(p.categories),words=authorsWords.length?authorsWords:categories;
- const affiliations=[...new Set([...paperWords(p.affiliations),...paperWords(p.metadata?.institutions)])];
+ const institutionNames=paperWords(p.metadata?.institutions),affiliations=affiliationLabels(institutionNames.length?institutionNames:paperWords(p.affiliations));
  const scoreAvailability=paperScoreAvailability(p),scoreReady=scoreAvailability==='available';
  const priority=scoreLabel?score:scoreReady?(p.readingScore?.value??p.priority??p.ruleScore):null;
  const updated=paperUpdate(p.updatedAt),label=scoreLabel||'阅读优先级',scoreSource=scoreLabel?'':p.readingScore?'归档规则分':scoreReady?'规则分':scoreAvailability==='abstained'?'未纳入评分':'等待元数据归一化',ruleVersion=p.readingScore?.ruleVersion||p.ruleVersion,scoreText=paperScoreText(priority,scoreLabel?'available':scoreAvailability);

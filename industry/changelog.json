@@ -1,8 +1,25 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-11-27T15:41:38Z",
+  "latestVersion": "2026-11-27T20:37:18Z",
   "releases": [
+    {
+      "id": "hkis-affiliation-evidence-20261128",
+      "at": "2026-11-27T20:37:18Z",
+      "kind": "fix",
+      "basis": "record",
+      "title": "修复论文单位署名显示与机构归并",
+      "body": [
+        "清理各论文列表及详情中来源留下的空逗号，保留真实名称标点和可追溯的原始作者署名。",
+        "仅按明确标识或核验过的完整机构名归并。中科院、中科大、国科大独立计数，未匹配单位不丢弃；原机构筛选链接仍可使用。"
+      ],
+      "sources": [
+        {
+          "label": "机构证据与筛选规则",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-affiliation-evidence.md"
+        }
+      ]
+    },
     {
       "id": "hkis-upstream-paper-card-feedback-20261127",
       "at": "2026-11-27T15:41:38Z",
