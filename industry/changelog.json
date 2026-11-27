@@ -1,8 +1,24 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-11-27T20:50:15Z",
+  "latestVersion": "2026-11-27T21:34:01Z",
   "releases": [
+    {
+      "id": "hkis-method-evidence-coverage-20261128",
+      "at": "2026-11-27T21:34:01Z",
+      "kind": "fix",
+      "basis": "record",
+      "title": "补齐电学测量、器件制备和第一性原理方法识别",
+      "body": [
+        "论文摘要明确描述本文测量、制备器件或计算时，补齐实验和仿真筛选；二者可以同时命中。保留原文，不把前人工作、未来计划或数值指标当作实验证据。"
+      ],
+      "sources": [
+        {
+          "label": "摘取链路审查与验收",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-extraction-audit.md"
+        }
+      ]
+    },
     {
       "id": "hkis-extraction-guardrails-20261128",
       "at": "2026-11-27T20:50:15Z",

@@ -85,3 +85,23 @@ test('a contradictory capture cannot donate a missing field to a different title
  assert.equal(mergeCandidate({...candidate,title:older.title,doi:'10.9999/different'},older).abstract,null);
  assert.equal(mergeCandidate(cross(),older).abstract,older.abstract);
 });
+
+test('current-work passive measurements, fabricated device families and first-principles evidence are independent',()=>{
+ const examples:[string,string[]][]=[
+  ['DC and pulsed IV measurements were carried out to evaluate thermal resistance from saturated current.',['method-experiment']],
+  ['Prior work demonstrated stability, yet the mechanism remains elusive. Here, combining first-principles calculations with experimental investigations, the mechanism was revealed. Time-resolved transient absorption measurements further confirmed faster relaxation.',['method-experiment','method-simulation']],
+  ['The fabricated MIS-HEMTs exhibit a positive threshold voltage.',['method-experiment']],
+  ['Earlier measurements were carried out on different devices. Prior first-principles calculations were cited. Measurements were not performed in this work.',[] ],
+  ['Measurements were performed by previous teams. First-principles calculations were not carried out here.',[] ],
+  ['We will conduct pulsed measurements in future work. Density-functional theory calculations are planned. First-principles calculations are needed.',[] ],
+  ['Measurements were carried out in simulation on virtual devices.', ['method-simulation']],
+  ['Current switching was studied by density-functional theory calculations.',['method-simulation']],
+  ['A breakdown voltage of 502 V was achieved. TCAD simulations confirm equilibrium depletion.',['method-simulation']],
+ ];
+ for(const [abstract,expected] of examples){
+  const p={...cross(),title:'Semiconductor device study',doi:null,abstract};
+  const methods=paperMethodEvidence(p);
+  assert.deepEqual(methods.map(m=>m.id).sort(),expected.sort(),abstract);
+  for(const m of methods){assert.ok(abstract.includes(m.quote));assert.ok(matchesResearchTheme(p,m.id));}
+ }
+});
