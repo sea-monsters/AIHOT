@@ -1,8 +1,24 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-11-27T20:37:18Z",
+  "latestVersion": "2026-11-27T20:43:14Z",
   "releases": [
+    {
+      "id": "hkis-affiliation-empty-address-columns-20261128",
+      "at": "2026-11-27T20:43:14Z",
+      "kind": "fix",
+      "basis": "record",
+      "title": "清理论文署名中的空地址栏位",
+      "body": [
+        "单位名称和地址不再显示来源中间的重复空逗号或末尾的单个空逗号；保留真实地址内容、原始署名、作者绑定及筛选链接。"
+      ],
+      "sources": [
+        {
+          "label": "机构证据与筛选规则",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-affiliation-evidence.md"
+        }
+      ]
+    },
     {
       "id": "hkis-affiliation-evidence-20261128",
       "at": "2026-11-27T20:37:18Z",

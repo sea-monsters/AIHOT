@@ -1,3 +1,4 @@
+import {affiliationLabel,affiliationLabels,affiliationMatchText} from '../industry/affiliation-display.ts';
 import {test} from 'node:test';import {strict as assert} from 'node:assert';import {DatabaseSync} from 'node:sqlite';import {readdirSync,readFileSync} from 'node:fs';
 import {paperMetadata,mergeMetadata,sourceMetadata} from './paper-metadata.ts';import {fromCrossref,parsePublisherRSS,fromOpenAlex,enrichPaper} from './research-domain.ts';import {combine,savePaper,rowPaper} from './research.ts';import {RESEARCH_SOURCES} from './research-config.ts';import {metadataStep,metadataProtectedSnapshot,metadataMaintenance,checkedOpenAlexBatch,openAlexSourceForMatches} from './metadata-maintenance.ts';import {providerRequest,reserveRequest,retryAfterDeadline,fetchJSON} from './scholarly/provider.ts';import {fetchKeywordBatch} from './keyword-maintenance.ts';import {paperForms,paperOrganizations,themeSummaries,matchesResearchTheme} from './research-topics.ts';import {readHkis} from './hkis-publication.ts';
 function fixture(){const sql=new DatabaseSync(':memory:');for(const file of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort())sql.exec(readFileSync('drizzle/'+file,'utf8'));const db={prepare(q:string){const s=sql.prepare(q);return {args:[] as any[],bind(...args:any[]){this.args=args;return this},async first(){return s.get(...this.args)||null},async all(){return {results:s.all(...this.args)}},runSync(){return {meta:{changes:Number(s.run(...this.args).changes)}}},async run(){return this.runSync()}}},async batch(ss:any[]){sql.exec('BEGIN');try{const v=ss.map(s=>s.runSync());sql.exec('COMMIT');return v}catch(e){sql.exec('ROLLBACK');throw e}}};return {db,sql,env:{DB:db,HKIS_OWNER_EMAIL:'owner@example.test'}};}
@@ -50,4 +51,18 @@ test('partial provider assignments never hide or assign an unrelated raw affilia
  assert.deepEqual(institutions.find(i=>!i.normalized).evidence.map((e:any)=>e.rawAffiliations),[['Other Laboratory'],['Other Laboratory']]);
  const noLinks=sourceMetadata('openalex',{authorships:[{...raw.authorships[0],raw_affiliation_strings:['Other Laboratory'],affiliations:[]}]},'oa','now');
  p.provenance.metadataEvidence=mergeMetadata(null,[noLinks],'now');assert.equal(paperMetadata(p).institutionStatus,'partial');
+});
+
+
+test('empty ACS and AIP address slots are presentation-only and preserve content, matching keys and filters',()=>{
+ const raw=['Shanghai Institute of Technology , , 100 Haiquan Road , ,','Institute of Science Tokyo 1 School of Engineering, , 4259 Nagatsuta, Midori-ku, Yokohama 226-8501,','State Grid Sichuan Electric Power Company , No. 366 Xiushui Road, High-tech Zone , ,','ChangXin Memory Technologies, Inc. , , ,','甲大学，，　科技路 1 号，',' , , '];
+ const labels=['Shanghai Institute of Technology, 100 Haiquan Road','Institute of Science Tokyo 1 School of Engineering, 4259 Nagatsuta, Midori-ku, Yokohama 226-8501','State Grid Sichuan Electric Power Company , No. 366 Xiushui Road, High-tech Zone','ChangXin Memory Technologies, Inc.','甲大学，科技路 1 号'];
+ assert.deepEqual(affiliationLabels(raw),labels);
+ for(const label of labels)assert.equal(affiliationLabel(label),label);
+ assert.equal(affiliationMatchText(raw[0]),'Shanghai Institute of Technology , , 100 Haiquan Road');
+ assert.equal(affiliationLabel('University A, City, Country'),'University A, City, Country');
+ const p=base();p.authors[0].affiliations=raw;const old=JSON.stringify(p);
+ const orgs=paperMetadata(p).institutions;assert.deepEqual(orgs.map(i=>i.label),labels);
+ assert.deepEqual(orgs.map(i=>i.evidence[0].rawAffiliations[0]),raw.slice(0,-1).map(s=>s.replace(/\s+/g,' ').trim()));
+ assert.ok(orgs.every(i=>matchesResearchTheme(p,i.id)));assert.equal(JSON.stringify(p),old);
 });

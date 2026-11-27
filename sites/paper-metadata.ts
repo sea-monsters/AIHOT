@@ -1,4 +1,4 @@
-import {affiliationLabel} from '../industry/affiliation-display.ts';
+import {affiliationLabel,affiliationMatchText} from '../industry/affiliation-display.ts';
 import {verifiedAffiliationNames} from './affiliation-registry.ts';
 /** Source-backed classification, separate from scores and scientific method inference. */
 export const METADATA_POLICY='institutions-forms-v1';
@@ -45,7 +45,7 @@ export function paperInstitutionEvidence(p:any,idFor:(s:string)=>string=metadata
  for(const source of sources)for(const a of list(source.authors))for(const i of list(a.institutions))if(i.openalex&&i.ror){const ids=rorByOA.get(i.openalex)||new Set<string>();ids.add(i.ror);rorByOA.set(i.openalex,ids);}
  const identity=(i:any)=>i.ror||(rorByOA.get(i.openalex)?.size===1?[...rorByOA.get(i.openalex)!][0]:i.openalex)||null;
  const authorKey=(a:any)=>a.orcid?String(a.orcid).toLowerCase():JSON.stringify([norm(str(a.name)),a.index]);
- const rawKey=(r:string)=>affiliationLabel(r).normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
+ const rawKey=(r:string)=>affiliationMatchText(r).normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
  const bindingKey=(a:any,r:string)=>JSON.stringify([authorKey(a),rawKey(r)]);
  const institutionRaw=(a:any,i:any)=>{
   const raws=list(a.raw).map(str).filter(Boolean),explicit=new Set(list(i.rawAffiliations).map((r:any)=>rawKey(str(r))).filter(Boolean));
