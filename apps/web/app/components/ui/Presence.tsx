@@ -1,10 +1,10 @@
 // Enter and leave animations with CSS keyframes instead of an animation library (about 35 KB of
 // compressed JavaScript on every page). An element mounts with its entrance class; when it goes away
-// it stays mounted with its exit class for `duration`, then unmounts. Reduced motion is handled by the
-// global rule in app.css. Content present at the first render never animates in.
-import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+// it is inert during the exit and unmounts immediately for reduced motion. Content present at
+// the first render never animates in.
+import { cloneElement, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 
-type Animatable = ReactElement<{ className?: string; style?: CSSProperties }>;
+type Animatable = ReactElement<{ className?: string; style?: CSSProperties; inert?: boolean }>;
 
 export function Presence({ show, children, enter, exit, duration }: {
   show: boolean;
@@ -15,29 +15,37 @@ export function Presence({ show, children, enter, exit, duration }: {
   /** Milliseconds the exit class plays before the element unmounts. */
   duration: number;
 }) {
+  const [shown, setShown] = useState(show);
   const [phase, setPhase] = useState<"still" | "in" | "out" | "gone">(show ? "still" : "gone");
+  // Commit the new phase with the new content, not one paint after it.
+  if (shown !== show) {
+    setShown(show);
+    setPhase(show ? "in" : phase === "gone" ? "gone" : "out");
+  }
   const last = useRef<Animatable>(children);
   if (show) last.current = children;
-  const mounted = useRef(false);
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
+  useLayoutEffect(() => {
+    if (phase !== "out") return;
+    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const finish = () => setPhase(current => current === "out" ? "gone" : current);
+    if (media?.matches || duration <= 0) {
+      finish();
       return;
     }
-    if (show) {
-      setPhase("in");
-      return;
-    }
-    setPhase((p) => (p === "gone" ? p : "out"));
-    const timer = setTimeout(() => setPhase((p) => (p === "out" ? "gone" : p)), duration);
-    return () => clearTimeout(timer);
-  }, [show, duration]);
+    const onMotion = () => { if (media?.matches) finish(); };
+    const timer = setTimeout(finish, duration);
+    media?.addEventListener?.("change", onMotion);
+    return () => {
+      clearTimeout(timer);
+      media?.removeEventListener?.("change", onMotion);
+    };
+  }, [phase, duration]);
   if (!show && phase === "gone") return null;
   const child = show ? children : last.current;
   // The entrance class is on from the render that shows it: waiting for the effect painted one frame of the
   // finished state before the animation restarted from nothing, a flash over the whole page for a sheet.
   const cls = !show ? exit : phase === "still" ? "" : enter;
-  return cloneElement(child, { className: `${child.props.className ?? ""} ${cls}`.trim() });
+  return cloneElement(child, { className: `${child.props.className ?? ""} ${cls}`.trim(), inert: show ? child.props.inert : true });
 }
 
 /** A natural-height disclosure with a brief fade; never animate reading layout height. */

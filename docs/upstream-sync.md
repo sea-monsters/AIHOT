@@ -1,3 +1,7 @@
+## 2026-11-26 动效专题（选择性适配）
+
+主提交 `5a59b8e1b5e3a06fab83e7f300f59edce34c9a14`，另检查动效后续 `73773f3c03626e09fa34020cb23e3d3b48e88c7d`。只移植共用交互思路，不推进整仓审查或完整合并基线。见[本次记录](hkis-selective-motion.md)。
+
 ## 2026-11-16 selective review (not full merge)
 
 Reviewed through `209417b0dd614460926ba7d96760794d07d83711`. [Decisions, exact SHA mappings and test limits](hkis-selective-adaptation-2026-11-16.md). Last full merge unchanged; 114 delta commits triaged, four selectively cherry-picked with documented resolutions.

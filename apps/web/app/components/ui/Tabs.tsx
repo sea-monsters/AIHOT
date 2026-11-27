@@ -28,9 +28,9 @@ function Thumb({ id }: { id: string }) {
     let animation: Animation | undefined;
     const stop = () => { animation?.cancel(); media.removeEventListener("change", onMotion); };
     const onMotion = () => { if (media.matches) stop(); };
-    if (entrance && !media.matches && prev && now.at - prev.at < 1000 && (prev.left !== now.left || prev.width !== now.width) && el.animate) {
+    if (entrance && !media.matches && prev && now.width > 0 && prev.width > 0 && now.at - prev.at < 1000 && (prev.left !== now.left || prev.width !== now.width) && el.animate) {
       animation = el.animate(
-        [{ transform: `translateX(${prev.left - now.left}px)`, width: `${prev.width}px` }, { transform: "translateX(0)", width: `${now.width}px` }],
+        [{ transform: `translateX(${prev.left - now.left}px) scaleX(${prev.width / now.width})` }, { transform: "translateX(0) scaleX(1)" }],
         { duration: 160, easing: "cubic-bezier(0.25, 1, 0.5, 1)" },
       );
     }
@@ -63,7 +63,7 @@ const SIZES = {
 } as const;
 
 const TRACK = "gap-0.5 rounded-full bg-bg-sunk p-[3px] ring-1 ring-inset ring-line-soft dark:bg-bg-muted/60";
-const THUMB = "absolute inset-0 rounded-full bg-surface shadow-[var(--shadow-thumb)] ring-1 ring-line dark:bg-raised";
+const THUMB = "absolute inset-0 origin-left rounded-full bg-surface shadow-[var(--shadow-thumb)] ring-1 ring-line dark:bg-raised";
 
 function optionClass(size: keyof typeof SIZES, on: boolean) {
   return `relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-offset-1 transition-colors duration-150 hkis-control ${SIZES[size]} ${on ? "text-ink" : "text-ink-3 hover:text-ink"}`;

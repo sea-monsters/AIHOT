@@ -1,8 +1,29 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-11-17T01:36:23Z",
+  "latestVersion": "2026-11-27T15:32:21Z",
   "releases": [
+    {
+      "id": "hkis-upstream-motion-20261126",
+      "at": "2026-11-27T15:32:21Z",
+      "kind": "upstream",
+      "basis": "record",
+      "title": "选择性吸收 AIHOT 交互动效更新",
+      "body": [
+        "论文排序等共享标签切换只移动选中底板，不改变列表排版。共享菜单退出时即不可交互；系统开启减少动态效果时立即收起。",
+        "保留本站论文与更新日志抽屉，不引入全站进场、布局动画或采集改动。"
+      ],
+      "sources": [
+        {
+          "label": "AIHOT 动效提交",
+          "url": "https://github.com/KKKKhazix/AIHOT/commit/5a59b8e1b5e3a06fab83e7f300f59edce34c9a14"
+        },
+        {
+          "label": "本站选择性适配记录",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-selective-motion.md"
+        }
+      ]
+    },
     {
       "id": "hkis-bounded-continuation-20261117",
       "at": "2026-11-17T01:36:23Z",

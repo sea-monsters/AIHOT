@@ -36,3 +36,20 @@ test('Presence initial display and interrupted exit/reopen',async()=>{
  await act(()=>new Promise(r=>setTimeout(r,25)));assert.ok(el.firstChild);await render(false);await act(()=>new Promise(r=>setTimeout(r,25)));assert.equal(el.firstChild,null);
  await act(()=>root.unmount());w.happyDOM.abort();
 });
+test('Presence removes reduced-motion exits immediately, and a preference change settles an active exit',async()=>{
+ const w=new Window();
+ let reduced=false;
+ const listeners=new Set();
+ w.matchMedia=()=>({get matches(){return reduced},addEventListener:(_,fn)=>listeners.add(fn),removeEventListener:(_,fn)=>listeners.delete(fn)});
+ Object.assign(globalThis,{window:w,document:w.document,HTMLElement:w.HTMLElement,Node:w.Node,IS_REACT_ACT_ENVIRONMENT:true});
+ const el=document.createElement('div');document.body.append(el);const root=createRoot(el);
+ const render=show=>act(()=>root.render(h(React.StrictMode,null,h(Presence,{show,enter:'enter',exit:'exit',duration:5000},h('button',null,'body')))));
+ try{
+  await render(true);assert.equal(el.firstChild.className,'');
+  await render(false);assert.equal(el.firstChild.className,'exit');assert.equal(el.firstChild.inert,true);assert.equal(listeners.size,1);
+  await render(true);assert.equal(el.firstChild.className,'enter');assert.equal(el.firstChild.inert,false);assert.equal(listeners.size,0);
+  await render(false);await act(()=>{reduced=true;for(const listener of [...listeners])listener()});
+  assert.equal(el.firstChild,null);assert.equal(listeners.size,0);
+  await render(true);await render(false);assert.equal(el.firstChild,null);assert.equal(listeners.size,0);
+ }finally{await act(()=>root.unmount());w.happyDOM.abort();}
+});
