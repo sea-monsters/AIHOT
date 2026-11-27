@@ -23,6 +23,10 @@ export const METADATA_READ_LIMIT=32;
 const TERMINAL=new Set(['done','no_record','not_needed','no_identifier']);
 const SERVICES=['crossref','openalex','semanticscholar'] as const;
 export function mergeCandidate(primary:Paper,supplement:Paper){
+ // A corrected title can be recorded, but conflicting snapshots cannot donate
+ // a byline, abstract, keywords or publication date to the new title.
+ const aDoi=normalizeDoi(primary.doi),bDoi=normalizeDoi(supplement.doi);
+ if(aDoi&&bDoi&&aDoi!==bDoi||normalizedTitle(primary.title)!==normalizedTitle(supplement.title))return primary;
  const p=combine(supplement,primary),a=String(primary.abstract||'').trim().length,b=String(supplement.abstract||'').trim().length;
  // Keep publication evidence first; a short fragment cannot hide a complete real abstract.
  if(b>=180&&a<180||a<180&&b>a){p.abstract=supplement.abstract;p.provenance.abstract=supplement.provenance.abstract;}

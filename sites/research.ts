@@ -1,3 +1,4 @@
+import {corroboratingAuthor} from './research-author-match.ts';
 import {aminerWriteGate} from './aminer/settings.ts';
 import {assertRuntimeBudget,runtimeDeadline,type RuntimeBudget} from './research-runtime-budget.ts';
 import {RUNTIME_HEADERS} from './research-runtime-contract.ts';
@@ -36,7 +37,7 @@ import {readKeywordMap} from './keyword-map.ts';
 import {buildWeeklyDigest} from './weekly.ts';
 import {localHour} from './daily-domain.ts';
 import {PUBLISHERS,RESEARCH_SOURCES,RESEARCH_PAGE_BUDGET,TOPICS,RULE_VERSION,type JournalSource} from './research-config.ts';
-import {fromCrossref,parsePublisherRSS,sourceAccepts,fromOpenAlex,enrichPaper,evaluate,normalizedTitle,canonicalURL,normalizeDoi,type Paper} from './research-domain.ts';
+import {fromCrossref,parsePublisherRSS,sourceAccepts,evaluate,normalizedTitle,canonicalURL,normalizeDoi,type Paper} from './research-domain.ts';
 const json=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const stamp=()=>new Date().toISOString();
 const parse=(s:any,fallback:any=[])=>{try{return JSON.parse(s)}catch{return fallback}};
@@ -99,10 +100,14 @@ export function combine(old:Paper,incoming:Paper):Paper{if(old.provenance.abstra
  // A registry refresh must not erase richer publisher abstracts or DOI-matched enrichment.
  if(old.abstract&&['publisher-rss','openalex'].includes(old.provenance.abstract)&&!incoming.abstract){p.abstract=old.abstract;p.provenance.abstract=old.provenance.abstract;}
  if(old.abstract&&((incoming.discovery==='aminer'&&old.abstract.trim().length>=180)||(old.provenance.abstract==='aminer'&&old.abstract.trim().length>=180&&String(incoming.abstract||'').trim().length<180))){p.abstract=old.abstract;p.provenance.abstract=old.provenance.abstract;if(old.provenance.aminerEvidence)p.provenance.aminerEvidence=old.provenance.aminerEvidence;else delete p.provenance.aminerEvidence;}
+ const dateEvidence=Object.fromEntries(Object.entries(incoming.provenance.publicationDates||{}).filter(([,value])=>!!value));
+ if(old.provenance.publicationDates||incoming.provenance.publicationDates)p.provenance.publicationDates={...old.provenance.publicationDates,...dateEvidence};
  const authoritativeOnline=incoming.discovery==='crossref'&&incoming.provenance.publicationDates?.online;
+ if(!authoritativeOnline&&old.provenance.publicationDates?.online){p.publishedAt=old.publishedAt;p.datePrecision=old.datePrecision;p.provenance.publishedAt=old.provenance.publishedAt;if(old.provenance.publishedDateField)p.provenance.publishedDateField=old.provenance.publishedDateField;}
  const precision=(value:string|null)=>value==='day'?3:value==='month'?2:value==='year'?1:0;
- if(!authoritativeOnline&&(precision(old.datePrecision)>precision(p.datePrecision)||(old.provenance.publishedAt==='publisher-rss'&&incoming.discovery!=='publisher-rss'&&precision(old.datePrecision)>=precision(p.datePrecision)))){p.publishedAt=old.publishedAt;p.datePrecision=old.datePrecision;p.provenance.publishedAt=old.provenance.publishedAt;}
- for(const a of p.authors){const prior=old.authors.find(b=>(a.orcid&&a.orcid===b.orcid)||normalizedTitle(a.name)===normalizedTitle(b.name));if(prior&&!a.affiliations.length&&prior.affiliations.length){a.affiliations=prior.affiliations;a.affiliationSource=prior.affiliationSource||prior.source;}if(prior?.corresponding===true)a.corresponding=true;}
+ if(!authoritativeOnline&&!old.provenance.publicationDates?.online&&(precision(old.datePrecision)>precision(p.datePrecision)||(old.provenance.publishedAt==='publisher-rss'&&incoming.discovery!=='publisher-rss'&&precision(old.datePrecision)>=precision(p.datePrecision)))){p.publishedAt=old.publishedAt;p.datePrecision=old.datePrecision;p.provenance.publishedAt=old.provenance.publishedAt;if(old.provenance.publishedDateField)p.provenance.publishedDateField=old.provenance.publishedDateField;}
+ p.authors=p.authors.map(a=>({...a}));
+ for(const a of p.authors){const prior=corroboratingAuthor(a,p.authors,old.authors);if(prior&&!a.affiliations.length&&prior.affiliations.length){a.affiliations=prior.affiliations;a.affiliationSource=prior.affiliationSource||prior.source;}if(prior?.corresponding===true)a.corresponding=true;}
  p.affiliations=[...new Set([...p.affiliations,...p.authors.flatMap(a=>a.affiliations)])];return p;
 }
 export async function planPaperWrite(db:any,input:Paper,retrieved=stamp(),run?:{runId:string;batchKey:string|null;deferScoring?:boolean;firstSeen?:string;cohortKey?:string}):Promise<any>{

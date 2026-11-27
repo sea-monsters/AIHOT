@@ -1,8 +1,25 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-11-27T20:43:14Z",
+  "latestVersion": "2026-11-27T20:50:15Z",
   "releases": [
+    {
+      "id": "hkis-extraction-guardrails-20261128",
+      "at": "2026-11-27T20:50:15Z",
+      "kind": "fix",
+      "basis": "record",
+      "title": "修正论文摘取中的来源混淆与方法漏判",
+      "body": [
+        "日期保留来源精度；冲突 DOI、含糊作者与摘要占位文本不当作已确认资料。区分作者关键词与来源索引词。",
+        "分别识别摘要中的实验和仿真证据，保留可核验短语；不将前人工作、否定和计划当作本文已完成的方法。"
+      ],
+      "sources": [
+        {
+          "label": "摘取链路审查与验收",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-extraction-audit.md"
+        }
+      ]
+    },
     {
       "id": "hkis-affiliation-empty-address-columns-20261128",
       "at": "2026-11-27T20:43:14Z",
