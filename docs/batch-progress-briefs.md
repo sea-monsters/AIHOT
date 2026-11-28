@@ -10,7 +10,7 @@
 - `GET /api/site/research/brief?batchKey=日期/08或20` 返回brief、最多25篇冻结papers与next；next存在时以after继续。读取不写入。实际摘要缺失/截断、后补元数据、采集失败及不完整覆盖均显式保留
 - `POST /api/site/research/brief/save` 只接受 `{batchKey,evidenceHash,summary,citations}`；evidenceHash使用读取返回的contentHash。summary约200字（100–600字符安全边界）；citations为 `{paperId,field:'abstract'|'title',quote}`。引用必须逐字属于该批冻结证据；引用URL由服务器从已存论文取得，禁止任意外部URL
 - 同批相同结果幂等返回，已发布后不同内容返回409，不能覆盖历史。证据版本错误、尚未完成的批次或无效引用也返回冲突/校验失败；先读回核实，不以新ID绕过
-- 保存后GET回读，确认status=published、文本和引用相同；`/feeds/research.xml?section=briefs` 与只读MCP section=briefs复用统一publication读取层。section=daily保留旧精华字段并添加briefs数组，section=status包含latestBrief，旧版工具枚举也能读到简报
+- 保存后GET回读，确认status=published、文本和引用相同；`/feeds/research.xml?section=briefs` 与只读MCP section=briefs复用统一publication读取层。section=daily保留旧精华字段并添加briefs数组，section=status 的 latestBrief 仅包含批次号、状态、摘要、引用、哈希及简明冻结覆盖计数。source-run 历史和完整冻结证据通过 briefs/daily 或简报归档读取；主题全量统计由私有 GET /api/site/research/themes 提供，不在状态轮询中计算。
 
 ## 支持的无人值守授权
 
@@ -29,3 +29,5 @@
 设置按出版社标题、紧凑期刊列表与默认间隔显示；单刊继承默认，既有sourceIntervals原值作为明确覆盖保留。单刊编辑在折叠区，清空或点击继承才移除覆盖。确认保存后同一配置在现有UTC+08 08/20窗口判定到期，不能创建任意时刻触发；旧外层调度仍可能限制本轮可尝试数量。来源从实际head尝试所在时段计时，避免8:05到20:03误判少于12h而跳过；同批续页仍遵守每源2页和全局35页限制。
 
 运行日志按默认折叠列表显示时间、级别、组件、结果与关键错误；展开只增长当前行高度。筛选、分页、保留策略、服务端脱敏和权限不变。
+
+状态读取回归：构建后运行 `node sites/test-hkis-status-worker.mjs`，或运行离线验证包的 `worker` 模块。测试包含 3,400 篇论文与分析、32 个信源及大型冻结采集历史，并以真实 RSS / MCP 入口校验权限、统计、引用和归档一致性。

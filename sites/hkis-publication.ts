@@ -3,7 +3,7 @@ import {batchLifecycle} from './research-lifecycle.ts';
 import {briefDto} from './research-briefs.ts';
 import {paperMetadata} from './paper-metadata.ts';
 import {paperCategories,matchesPaperQuery} from './paper-keywords.ts';
-import {RESEARCH_THEMES,matchesResearchTheme,resolveResearchTheme,themeSummaries} from './research-topics.ts';
+import {RESEARCH_THEMES,matchesResearchTheme,resolveResearchTheme} from './research-topics.ts';
 import {CHANGELOG} from '../industry/changelog.ts';
 import {HKIS_SECTIONS,publishHkis,publicationLink,type HkisQuery,type HkisEntry,PublicationError} from '../packages/backend/src/publication/hkis.ts';
 import {decodePaperRow} from './research.ts';
@@ -14,7 +14,7 @@ import {TOPICS,PUBLISHERS,RESEARCH_SOURCES,RESEARCH_PAGE_BUDGET} from './researc
 import {extractedKeywords,evidenceExcerpt} from './weekly.ts';
 import {briefMissingness,briefTrackingView} from './research-batches.ts';
 export const HKIS_ORIGIN='https://myhot-research.sea0monsters15.chatgpt.site';
-export const HKIS_CAPABILITIES={version:'hkis-read-v1',readOnly:true,authentication:'Sites managed OAuth / authenticated owner; no public data access',rss:'/feeds/research.xml',mcp:'/mcp',sections:HKIS_SECTIONS,limit:{default:25,max:50},dateTimezone:'UTC+08:00',dateSince:'Inclusive ISO UTC material-update timestamp; deduplicate by stable ID and update time',pagination:'Bounded keyset pages, not an immutable database snapshot; concurrent changes can require a fresh poll',trackingPagination:'Brief-list cursor is cursor; batch tracking uses independent tracking_cursor and tracking_limit parameters and returns nextTrackingCursor',externalClients:'Generic external MCP/RSS authentication compatibility is not verified. No anonymous feed, query token, or exported session.',omitted:['collection','model_calls','config_writes','read_or_favorite_writes','credentials','raw_runtime_logs','chat_history'],researchThemes:RESEARCH_THEMES,topicParameter:'Research theme ID or documented alias; categories are first three evidence-based keywords',coverage:[{page:'/topics',section:'status',scope:'researchThemes with counts'},{page:'/research',section:'papers'},{page:'/all',section:'progress'},{page:'/daily',section:'briefs'},{page:'/daily',section:'daily',scope:'精华内容摘要，阅读优先级严格 >75'},{page:'/hot',section:'keywords'},{page:'/starred',section:'reader'},{page:'/changelog',section:'changelog'},{page:'/settings',section:'status',scope:'safe capability and coverage summary only'}]};
+export const HKIS_CAPABILITIES={version:'hkis-read-v1',readOnly:true,authentication:'Sites managed OAuth / authenticated owner; no public data access',rss:'/feeds/research.xml',mcp:'/mcp',sections:HKIS_SECTIONS,limit:{default:25,max:50},dateTimezone:'UTC+08:00',dateSince:'Inclusive ISO UTC material-update timestamp; deduplicate by stable ID and update time',pagination:'Bounded keyset pages, not an immutable database snapshot; concurrent changes can require a fresh poll',statusProjection:'Latest lifecycle and compact frozen brief; full brief history via briefs/daily; theme counts via /api/site/research/themes',trackingPagination:'Brief-list cursor is cursor; batch tracking uses independent tracking_cursor and tracking_limit parameters and returns nextTrackingCursor',externalClients:'Generic external MCP/RSS authentication compatibility is not verified. No anonymous feed, query token, or exported session.',omitted:['collection','model_calls','config_writes','read_or_favorite_writes','credentials','raw_runtime_logs','chat_history'],researchThemes:RESEARCH_THEMES,topicParameter:'Research theme ID or documented alias; categories are first three evidence-based keywords',coverage:[{page:'/topics',section:'papers',scope:'Filter by topic ID; exact theme counts and organization drill-down via the private Site GET',countsPath:'/api/site/research/themes'},{page:'/research',section:'papers'},{page:'/all',section:'progress'},{page:'/daily',section:'briefs'},{page:'/daily',section:'daily',scope:'精华内容摘要，阅读优先级严格 >75'},{page:'/hot',section:'keywords'},{page:'/starred',section:'reader'},{page:'/changelog',section:'changelog'},{page:'/settings',section:'status',scope:'safe capability and coverage summary only'}]};
 const stamp=(v:any)=>v&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():null;
 const parseBrief=briefDto;
 const obj=(s:any,fallback:any={})=>{try{return JSON.parse(s)}catch{return fallback}};
@@ -69,12 +69,32 @@ export async function readHkis(db:any,ownerId:string,q:HkisQuery,at=new Date()){
    const items=map.keywords.filter(k=>!query.keyword||k.id===query.keyword||k.label.toLowerCase()===query.keyword.toLowerCase()).map(k=>({id:'keyword:'+k.id,title:k.label,url:link('/hot?keyword='+encodeURIComponent(k.id)),updatedAt:map.contentRevision,summary:`${k.count} 篇论文；平均分 ${k.mean??'暂无'}；${map.metric.label}`,keywords:[k.label],data:{...k,papers:(papersByKeyword.get(k.id)||[]).map(p=>({...p,url:publicationLink(p.url)})),papersTruncated:k.paperIds.length>50,paperQuery:{section:'papers',keyword:k.id},metric:map.metric,window:map.window}}));
    return {items,coverage:{...map.coverage,window:map.window,metric:map.metric,keywordCount:map.keywords.length}};
   }
-  const sourceRows=(await db.prepare('SELECT id,name,publisher,last_checked,last_success,rss_status,count FROM research_sources ORDER BY id').all()).results;
-  const sources=RESEARCH_SOURCES.map(config=>({...config,rss:undefined,count:0,last_checked:null,last_success:null,rss_status:config.rss?null:'not_configured',...sourceRows.find((s:any)=>s.id===config.id),rssConfigured:!!config.rss,stored:sourceRows.some((s:any)=>s.id===config.id)}));
-  const totals=await db.prepare("SELECT count(*) papers,sum(CASE WHEN abstract IS NOT NULL AND length(abstract)>0 THEN 1 ELSE 0 END) abstracts,max(updated_at) updated FROM research_papers WHERE priority>=0").first();
-  const [batch,manualBatch,latestBriefRow]=await Promise.all([db.prepare("SELECT date,slot,mode,status,started_at,finished_at,closed_at,close_reason FROM research_batches WHERE coalesce(mode,'scheduled')='scheduled' ORDER BY started_at DESC LIMIT 1").first(),db.prepare("SELECT date,slot,mode,status,started_at,finished_at,closed_at,close_reason FROM research_batches WHERE mode='manual' ORDER BY started_at DESC LIMIT 1").first(),db.prepare('SELECT * FROM research_briefs ORDER BY date DESC,slot DESC LIMIT 1').first()]);
-  const themePapers=(await db.prepare('SELECT * FROM research_papers WHERE priority>=0 ORDER BY id').all()).results.map(decodePaperRow);
-  const data={collectionPolicy:{pageAttemptsPerSlot:RESEARCH_PAGE_BUDGET,maxPagesPerSource:2,completeCatalog:false},researchThemes:themeSummaries(await attachAnalyses(db,themePapers),at,true),sources,counts:{papers:totals?.papers||0,abstracts:totals?.abstracts||0},latestBatch:batch?{...batch,...batchLifecycle(batch,at)}:null,latestManualBatch:manualBatch?{...manualBatch,...batchLifecycle(manualBatch,at)}:null,latestBrief:briefDto(latestBriefRow),configuredSources:RESEARCH_SOURCES.length,interfaces:HKIS_CAPABILITIES,parameters:{collectionTimezone:'UTC+08:00',dailyThreshold:'strict >75',readOnly:true}};
+  // Coverage polling must not hydrate any paper/analysis rows or return archived source-run histories.
+  const [{results:sourceRows},totals,batch,manualBatch,latestBriefRow]=await Promise.all([
+   db.prepare('SELECT id,name,publisher,last_checked,last_success,rss_status,count FROM research_sources ORDER BY id').all(),
+   db.prepare("SELECT count(*) papers,sum(CASE WHEN abstract IS NOT NULL AND length(abstract)>0 THEN 1 ELSE 0 END) abstracts,max(updated_at) updated FROM research_papers WHERE priority>=0").first(),
+   db.prepare("SELECT key,date,slot,mode,status,started_at,finished_at,closed_at,close_reason FROM research_batches WHERE coalesce(mode,'scheduled')='scheduled' ORDER BY started_at DESC,key DESC LIMIT 1").first(),
+   db.prepare("SELECT key,date,slot,mode,status,started_at,finished_at,closed_at,close_reason FROM research_batches WHERE mode='manual' ORDER BY started_at DESC,key DESC LIMIT 1").first(),
+   db.prepare(`WITH latest AS (SELECT batch_key,date,slot,status,summary,content_hash,revision,method,created_at,updated_at,
+     CASE WHEN json_valid(evidence_json) THEN evidence_json ELSE '{}' END evidence
+     FROM research_briefs ORDER BY date DESC,slot DESC LIMIT 1)
+     SELECT batch_key,date,slot,status,summary,content_hash,revision,method,created_at,updated_at,
+       json_object('batchKey',batch_key,'newPapers',json_extract(evidence,'$.newPapers'),'withAbstract',json_extract(evidence,'$.withAbstract'),
+        'missingAbstract',json_extract(evidence,'$.missingAbstract'),'frozenAt',json_extract(evidence,'$.frozenAt'),
+        'coverage',json_object('status',json_extract(evidence,'$.coverage.status'),'expectedSources',json_extract(evidence,'$.coverage.expectedSources'),
+         'configuredSourceCount',json_extract(evidence,'$.coverage.configuredSourceCount'),'attemptedSources',json_extract(evidence,'$.coverage.attemptedSources'),
+         'checkedSources',json_extract(evidence,'$.coverage.checkedSources'),'completeSources',json_extract(evidence,'$.coverage.completeSources'),
+         'configurationBasis',json_extract(evidence,'$.coverage.configurationBasis')),
+        'citations',coalesce(json_extract(evidence,'$.citations'),json('[]'))) evidence_json FROM latest`).first(),
+  ]);
+  const storedById=new Map<string,any>(sourceRows.map((s:any)=>[s.id,s]));
+  const sources=RESEARCH_SOURCES.map(({rss,...config})=>({...config,count:0,last_checked:null,last_success:null,rss_status:rss?null:'not_configured',...storedById.get(config.id),rssConfigured:!!rss,stored:storedById.has(config.id)}));
+  const latestBrief=briefDto(latestBriefRow);
+  const data={collectionPolicy:{pageAttemptsPerSlot:RESEARCH_PAGE_BUDGET,maxPagesPerSource:2,completeCatalog:false},sources,
+   counts:{papers:totals?.papers||0,abstracts:totals?.abstracts||0},latestBatch:batch?{...batch,...batchLifecycle(batch,at)}:null,
+   latestManualBatch:manualBatch?{...manualBatch,...batchLifecycle(manualBatch,at)}:null,
+   latestBrief:latestBrief?{...latestBrief,evidenceScope:'compact_frozen_summary',archiveQuery:{section:'briefs',date:latestBrief.date},archiveUrl:link('/daily?date='+latestBrief.date+'#brief-'+latestBrief.slot)}:null,
+   researchThemeCounts:{path:'/api/site/research/themes',topicQuery:{section:'papers',topic:'<theme-id>'}},configuredSources:RESEARCH_SOURCES.length,interfaces:{version:HKIS_CAPABILITIES.version,readOnly:true,mcp:'/mcp',rss:'/feeds/research.xml',capabilitiesQuery:{section:'capabilities'}},parameters:{collectionTimezone:'UTC+08:00',dailyThreshold:'strict >75',readOnly:true}};
   const updated=[totals?.updated,...sources.map((s:any)=>s.last_checked),batch?.finished_at,batch?.closed_at,batch?.started_at,manualBatch?.finished_at,manualBatch?.closed_at,manualBatch?.started_at,latestBriefRow?.updated_at].filter(Boolean).sort().at(-1)||null;
   return {items:[{id:'status:research',title:'研究情报覆盖状态',url:link('/settings'),updatedAt:stamp(updated),summary:`已配置 ${RESEARCH_SOURCES.length} 个期刊源；已存 ${totals?.papers||0} 篇论文`,keywords:[],data}],coverage:{configuredSources:RESEARCH_SOURCES.length,storedSources:sourceRows.length}};
  },at);

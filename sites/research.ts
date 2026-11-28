@@ -323,6 +323,8 @@ async function researchApiInner(request:Request,env:any,runtimeBudget?:RuntimeBu
    const action=()=>prepareMaintenance(db,body,{startedMs:requestStarted,signal:request.signal});return json(body.apply===true?await operation('maintenance_prepare',body,action):await action());
   }catch(e){return json({code:e instanceof AIError?e.code:'maintenance_prepare_unconfirmed'},e instanceof AIError?e.status:503)}
  }
+ // The theme GET is a query-only companion to publicational status; no source initialization.
+ if(request.method==='GET'&&path==='/api/site/research/themes'){const papers=(await db.prepare('SELECT * FROM research_papers WHERE priority>=0 ORDER BY id').all()).results.map(decodePaperRow);return json({topics:themeSummaries(await attachAnalyses(db,papers),new Date(),true),total:papers.length,multipleMembership:true});}
  await initResearch(db);assertRuntimeBudget(runtimeBudget);
  if(path==='/api/site/research/processing'&&request.method==='GET'){try{return json(await processingStatus(db,env,{limit:u.searchParams.get('limit')||undefined,after:u.searchParams.get('after')||undefined,state:u.searchParams.get('state')||undefined,paperIds:u.searchParams.has('paperIds')?u.searchParams.get('paperIds')!.split(','):undefined}))}catch(e){return json({code:e instanceof AIError?e.code:'status_unavailable'},e instanceof AIError?e.status:503)}}
  if(request.method==='POST'){const origin=request.headers.get('origin');if(origin&&origin!==u.origin)return json({code:'origin_rejected',error:'Forbidden'},403);let body:any;if(Number(request.headers.get('content-length'))>24000)return json({error:'Request too large'},413);try{body=await request.json()}catch{return json({code:'invalid_json',error:'Invalid JSON'},400)};
@@ -346,7 +348,6 @@ async function researchApiInner(request:Request,env:any,runtimeBudget?:RuntimeBu
   return json({error:'Not found'},404);
  }
  if(request.method!=='GET')return json({error:'Method not allowed'},405);
- if(path==='/api/site/research/themes'){const papers=(await db.prepare('SELECT * FROM research_papers WHERE priority>=0 ORDER BY id').all()).results.map(decodePaperRow);return json({topics:themeSummaries(await attachAnalyses(db,papers),new Date(),true),total:papers.length,multipleMembership:true});}
  if(path==='/api/site/research/status'){try{const tracking=briefTrackingSearchParams(u.searchParams),[status,processing]=await Promise.all([researchStatus(db,true,tracking),processingStatus(db,env)]);return json({...status,processing});}catch(e){return json({code:e instanceof AIError?e.code:'status_unavailable',error:e instanceof AIError?e.message:'状态暂不可用'},e instanceof AIError?e.status:503)}}
  if(path==='/api/site/research/daily/calendar')return json(await dailyCalendarRead(db,u.searchParams));
  if(path==='/api/site/research/daily')return json(await dailyRead(db,u.searchParams));
