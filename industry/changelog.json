@@ -1,8 +1,24 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-11-27T21:34:01Z",
+  "latestVersion": "2026-11-28T00:36:46Z",
   "releases": [
+    {
+      "id": "hkis-method-natural-batch-20261128",
+      "at": "2026-11-28T00:36:46Z",
+      "kind": "fix",
+      "basis": "record",
+      "title": "按真实采集批次校正实验与仿真筛选",
+      "body": [
+        "补齐当前论文中明确的实验结果、电学表征及带测量条件的器件观测。实验与仿真分别判定；仅以已发表实验校准的仿真仍归为仿真。"
+      ],
+      "sources": [
+        {
+          "label": "论文摘取审查与验收",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-extraction-audit.md"
+        }
+      ]
+    },
     {
       "id": "hkis-method-evidence-coverage-20261128",
       "at": "2026-11-27T21:34:01Z",

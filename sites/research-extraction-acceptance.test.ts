@@ -105,3 +105,31 @@ test('current-work passive measurements, fabricated device families and first-pr
   for(const m of methods){assert.ok(abstract.includes(m.quote));assert.ok(matchesResearchTheme(p,m.id));}
  }
 });
+
+test('natural batch: distinguish current device characterization, simulated outputs, and previously published calibration',()=>{
+ const E='method-experiment',S='method-simulation';
+ const examples:[string,string[]][]=[
+  ['A SiC diode was studied using pulse tests and electrothermal TCAD. The experimental results showed a 308 A surge. The simulation indicated sequential junction activation.',[E,S]],
+  ['We report a wavelength-selective optosynapse. Photocurrents are observed under 455 nm illumination. The causal inference application is a proof-of-concept simulation.',[E,S]],
+  ['We report TCAD simulations calibrated against published measurements of another TFT.',[S]],
+  ['In this work, the barrier properties were investigated using I-V and C-V measurements.',[E]],
+  ['Our KPFM results reveal a work-function shift with thickness.',[E]],
+  ['Experimental characterizations and first-principles calculations reveal two competing phases.',[E,S]],
+  ['Finite-element analysis predicts stress redistribution. The devices remain operational at a maximum tested tensile strain of 80%.',[E,S]],
+  ['Under fixed bias, EQE values of 102% and 130% were obtained at two wavelengths.',[E]],
+  ['The tested sensor generated an output voltage of 1.96 V by finger pressing.',[E]],
+  ['Prior experimental results showed a voltage shift. We used TCAD.',[S]],
+  ['The I-V measurements reported by Smith served as a control.',[]],
+  ['No I-V or C-V measurements were performed. We performed TCAD.',[S]],
+  ['The EQE values of 60% and 80% were obtained using simulations.',[S]],
+  ['Photocurrents were observed under hypothetical illumination in TCAD.',[S]],
+  ['A simulated strain sensor generated an output voltage of 0.9 V.',[S]],
+  ['Experimental measurements were planned. The models were not evaluated.',[]],
+ ];
+ for(const [abstract,expected] of examples){
+  const p={...cross(),title:'Device investigation',doi:null,abstract};
+  const methods=paperMethodEvidence(p);
+  assert.deepEqual(methods.map(m=>m.id).sort(),expected.sort(),abstract);
+  for(const m of methods){assert.ok(abstract.includes(m.quote));assert.ok(matchesResearchTheme(p,m.id));}
+ }
+});

@@ -12,3 +12,7 @@
 修复不变更采集频率、预算、来源、数据表或访问权限，不重写已冻结日报。历史方法在读取时重算；需要原始来源补证的历史字段不会批量猜填。首次自然批次复核捕获→入库→筛选的新记录。
 
 发布后用独立论文样本复测：涵盖被动语态的电学与光谱测量、已制备的 HEMT/TFT，以及第一性原理与密度泛函计算。以转述、否定、未来计划、虚拟器件和仅有指标而未交代实测的摘要作负对照。
+
+### Natural 2026-11-28 /08 method audit
+
+Replayed all 13 frozen abstracts against the deployed method-rule source. Added acceptance coverage for current-work experimental findings, spectroscopy or electrical characterization, and observed/device-tested results; retain simulation independently. The SiC surge and wavelength-dependent optosynapse fixtures must hit both filters; a TCAD paper calibrated on previously published measurements must remain simulation-only. This changes the read-time metadata projection, not abstracts, publication dates, paper identities, or batch snapshots.
