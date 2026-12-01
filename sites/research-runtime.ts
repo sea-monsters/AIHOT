@@ -1,4 +1,4 @@
-import {collectionReadback,reconcileCollection} from './research-readback.ts';
+import {collectionReadback,finishReadback,reconcileCollection} from './research-readback.ts';
 import {frozenRuntimeBudget,assertRuntimeBudget} from './research-runtime-budget.ts';
 import {AIError,owner,readBody} from './ai/security.ts';
 import {researchApi} from './research.ts';
@@ -41,7 +41,7 @@ export async function researchRuntimeApi(request:Request,env:any){
    if(request.method!=='GET')return respond({code:'method_not_allowed'},405);
    description=await runtimeDescription(revision);return respond(description);
   }
-  if(url.pathname===RUNTIME_READBACK_PATH){if(request.method!=='GET')return respond({code:'method_not_allowed'},405);description=await runtimeDescription(revision);const frozen=await validateFrozenRuntime(request,revision);return respond(await collectionReadback(env.DB,url.searchParams,frozen,automationId));}
+  if(url.pathname===RUNTIME_READBACK_PATH){if(request.method!=='GET')return respond({code:'method_not_allowed'},405);description=await runtimeDescription(revision);const frozen=await validateFrozenRuntime(request,revision);return respond(await (url.searchParams.has('phase')?finishReadback:collectionReadback)(env.DB,url.searchParams,frozen,automationId));}
   if(!path)return respond({code:'not_found'},404);
   if(request.method!=='POST')return respond({code:'method_not_allowed'},405);
   // No initialization, reconciliation, D1 log or provider call precedes this.

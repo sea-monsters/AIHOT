@@ -1,8 +1,24 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-11-28T01:12:44Z",
+  "latestVersion": "2026-12-01T00:47:00Z",
   "releases": [
+    {
+      "id": "hkis-finish-readback-20261201",
+      "at": "2026-12-01T00:47:00Z",
+      "kind": "fix",
+      "basis": "record",
+      "title": "采集收尾超时后核对落库状态",
+      "body": [
+        "收尾响应未确认时，仅按原请求编号查询批次终态与回执，不重跑采集或重复收尾。仍有待入库工作或证据不足时不记为完成，已确认批次完成也不等同完整覆盖。"
+      ],
+      "sources": [
+        {
+          "label": "收尾只读核对与验收",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-finish-readback.md"
+        }
+      ]
+    },
     {
       "id": "hkis-bounded-read-status-20261128",
       "at": "2026-11-28T01:12:44Z",

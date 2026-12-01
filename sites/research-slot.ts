@@ -1,4 +1,4 @@
-import {validateRuntimeManifest,RUNTIME_READBACK_PATH} from './research-runtime-contract.ts';
+import {validateRuntimeManifest,RUNTIME_READBACK_PATH,RUNTIME_CONTRACT} from './research-runtime-contract.ts';
 export const SLOT_LIMITS={totalMs:540000,collection8Ms:260000,collection20Ms:330000,longRequestReserveMs:110000,collectionSliceMs:75000,collectionCalls:60,collectionConcurrency:3,localScoringMinMs:30000,paidScoringMinMs:120000};
 const safeOperationId=(v:any)=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)?v.toLowerCase():null;
 type Call=(path:string,body?:any,timeoutMs?:number)=>Promise<any>;
@@ -133,9 +133,9 @@ async function runCollectionFirstSlot(call:Call,slot:8|20,now:()=>number,started
  const deadline=Math.min(started+limits.totalMs-2000,localEnd.getTime()-8*3600000),remaining=()=>Math.max(0,deadline-now()),today=new Date(started+8*3600000).toISOString().slice(0,10);
  const steps:any[]=[],goals:any=Object.fromEntries(['collection','metadata_current','rules_current','metadata_previous','rules_previous','assessment','daily','brief'].map(k=>[k,{status:'pending',reason:null,sourceDay:k.endsWith('_current')?today:null,reportDate:null}]));
  if(slot===20)for(const k of ['metadata_previous','rules_previous','daily'])goals[k]={status:'not_due',reason:'not_due',sourceDay:null,reportDate:null};
- let batchKey:string|null=null,preparationMs=0,collectionBudgetMs=0,collectionDeadline=0,collectionStoppedAt:number|null=null,collectionCalls=0,collectionRequests=0,collectionCallsKnown=true,collectionStopReason:string|null=null,coverage=coverageEvidence(null),target:any=null,collectionReadback:any=null;
+ let batchKey:string|null=null,preparationMs=0,collectionBudgetMs=0,collectionDeadline=0,collectionStoppedAt:number|null=null,collectionCalls=0,collectionRequests=0,collectionCallsKnown=true,collectionStopReason:string|null=null,coverage=coverageEvidence(null),target:any=null,collectionReadback:any=null,finishReadback:any=null;
  const mark=(key:string,status:string,reason:any=null)=>Object.assign(goals[key],{status,reason});
- const outcome=(status:string,reason:any=null)=>{for(const [key,g] of Object.entries(goals) as any){if(g.status==='pending'){g.status='deferred';g.reason=['unknown','blocked'].includes(status)?'not_dispatched_after_stop':key==='collection'?'core_not_started':'maintenance_budget'}g.nextAction??=['unknown','blocked'].includes(g.status)?'review_committed_state':['partial','deferred'].includes(g.status)?'next_scheduled_window':g.status==='external'?'separate_authorized_workflow':'none'}return {status,reason,batchKey,preparationMs,collectionBudgetMs,collectionContract:'bounded-v1',collectionCalls:collectionCallsKnown?collectionCalls:null,collectionRequests,remainingCollectionCalls:collectionCallsKnown?limits.collectionCalls-collectionCalls:null,remainingCollectionMs:Math.max(0,collectionDeadline-(collectionStoppedAt??now())),collectionStopReason,coverageStatus:coverage.status,coverage,elapsedMs:now()-started,remainingMs:remaining(),collectionReadback,goals,steps}};
+ const outcome=(status:string,reason:any=null)=>{for(const [key,g] of Object.entries(goals) as any){if(g.status==='pending'){g.status='deferred';g.reason=['unknown','blocked'].includes(status)?'not_dispatched_after_stop':key==='collection'?'core_not_started':'maintenance_budget'}g.nextAction??=['unknown','blocked'].includes(g.status)?'review_committed_state':['partial','deferred'].includes(g.status)?'next_scheduled_window':g.status==='external'?'separate_authorized_workflow':'none'}return {status,reason,batchKey,preparationMs,collectionBudgetMs,collectionContract:'bounded-v1',collectionCalls:collectionCallsKnown?collectionCalls:null,collectionRequests,remainingCollectionCalls:collectionCallsKnown?limits.collectionCalls-collectionCalls:null,remainingCollectionMs:Math.max(0,collectionDeadline-(collectionStoppedAt??now())),collectionStopReason,coverageStatus:coverage.status,coverage,elapsedMs:now()-started,remainingMs:remaining(),collectionReadback,finishReadback,goals,steps}};
  const invoke=async(phase:string,path:string,body:any,limit:number)=>{
   if(remaining()<=0){steps.push({phase,status:'deferred',reason:'deadline'});return {status:'deferred',reason:'deadline'};}
   const at=now();let v:any;try{v=await call(path,body,Math.max(1,Math.min(limit,remaining())))}catch{v={status:'unknown',reason:'response_unconfirmed'}}
@@ -159,6 +159,28 @@ async function runCollectionFirstSlot(call:Call,slot:8|20,now:()=>number,started
    previousItems=p.remainingItems;if(Number.isInteger(p.remaining)&&p.remaining>=0)previousRecords=p.remaining;
   }
   return {status:'deferred',reason:'ingestion_pending',localState:'next_scheduled_window'};
+ };
+ const readbackUnknownFinish=async(finish:any)=>{
+  if(finish?.status==='unknown'&&remaining()>=3000&&!finish.operationIdMismatch&&finish.diagnostic?.code!=='runtime_changed'){
+   const id=finish.sentRequestId;
+   if(typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)){
+    const params=new URLSearchParams({batchKey:batchKey!,operationId:id,phase:'finish'});
+    const read=await invoke('finish_readback',RUNTIME_READBACK_PATH+'?'+params,undefined,Math.min(12000,remaining()-1000));
+    if(read?.status==='ok'&&read.readbackContract==='finish-readback-v1'&&read.batchKey===batchKey&&read.operationId===id&&read.attributed===true&&(read.diagnostic===undefined||read.diagnostic.applicationReached===true&&read.diagnostic.runtimeContract===RUNTIME_CONTRACT)){
+     finishReadback={operationId:id,operationKnown:read.operationKnown===true,conclusion:read.conclusion,batchStatus:read.batch?.batchStatus,pendingItems:read.work?.pendingItems,pendingRecords:read.work?.pendingRecords};
+     const settled=read.conclusion==='batch_finished'&&read.batch?.batchStatus==='finished'&&typeof read.batch?.finishedAt==='string'&&Number.isFinite(Date.parse(read.batch.finishedAt))&&read.work?.pendingItems===0;
+     const interrupted=read.conclusion==='batch_interrupted'&&read.batch?.batchStatus==='interrupted'&&typeof read.batch?.closedAt==='string'&&Number.isFinite(Date.parse(read.batch.closedAt));
+     const pending=read.conclusion==='pending'&&read.operationKnown===true&&read.operationState==='deferred'&&read.batch?.batchStatus==='running'&&Number.isInteger(read.work?.pendingItems)&&read.work.pendingItems>0;
+     if(settled||interrupted||pending){
+      const status=settled?'partial':interrupted?'interrupted':'deferred',reason=settled?'finish_batch_reconciled':interrupted?'batch_interrupted':'ingestion_pending';
+      mark('collection',status,reason);
+      goals.collection.nextAction=settled?'review_committed_state':'next_scheduled_window';
+      return outcome(settled||interrupted?'partial':'deferred',reason);
+     }
+    }
+   }
+  }
+  return null;
  };
  const readbackUnknownCollect=async(v:any)=>{
   collectionCallsKnown=false;collectionStoppedAt=now();collectionStopReason='outcome_unknown';mark('collection','unknown','collection_contract_unconfirmed');
@@ -190,6 +212,7 @@ async function runCollectionFirstSlot(call:Call,slot:8|20,now:()=>number,started
   // The original collect is never replayed. Only a proved-settled operation
   // permits the existing bounded local finish; optional/paid stages remain stopped.
   const finish=await localSlices('finish',batchKey!);
+  const reconciled=await readbackUnknownFinish(finish);if(reconciled)return reconciled;
   if(!finish||goalBarrier(finish)||finish.batchStatus!=='finished')return outcome('unknown','collection_finish_unconfirmed');
   coverage=coverageEvidence(finish);mark('collection','partial','collection_response_reconciled');return outcome('partial','collection_response_reconciled');
  };
@@ -240,6 +263,7 @@ async function runCollectionFirstSlot(call:Call,slot:8|20,now:()=>number,started
   }
   collectionStopReason??=control?.reason||(collectionCalls>=limits.collectionCalls?'call_budget':'collection_stopped');collectionStoppedAt=now();
   const finish=await localSlices('finish',batchKey!);
+  const reconciled=await readbackUnknownFinish(finish);if(reconciled)return reconciled;
   if(!finish||goalBarrier(finish)||finish.batchStatus!=='finished')return stop('collection',finish,'finish_unconfirmed_do_not_start_maintenance');
   coverage=coverageEvidence(finish);
  }else if(batch.status==='finished'){collectionStoppedAt=now();coverage=coverageEvidence(batch.coverage);collectionStopReason=control?.reason||'batch_closed'}

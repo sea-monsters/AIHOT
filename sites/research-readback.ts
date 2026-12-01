@@ -21,6 +21,29 @@ export async function collectionReadback(db:any,params:URLSearchParams,frozen:an
  return {...base,known:operations.length>0,attributed:true,admissionUnconfirmed:operations.length===0,conclusion:terminal?'terminal':!idle?.idle?'in_flight':mayFinish?'settled':'needs_review',mayFinish,mayInterrupt:batch.status==='running'&&!!idle?.idle&&operations.length<=1&&!settled,nextAction:mayFinish?'finish_batch':terminal?'none':'review_committed_state',batch:{...batchLifecycle(batch,at),startedAt:batch.started_at,finishedAt:batch.finished_at,closedAt:batch.closed_at},work:{pendingItems:Number(pending.items),pendingRecords:Number(pending.records),unprovenItems:Number(pending.unproven),runs:Number(runs.total),uncertainRuns:Number(runs.uncertain),active:!idle?.idle}};
 }
 
+export const FINISH_READBACK_CONTRACT='finish-readback-v1';
+/** Distinguish the exact operation receipt from the durable batch terminal state. */
+export async function finishReadback(db:any,params:URLSearchParams,frozen:any,automationId:string|null,at=new Date()){
+ if([...params.keys()].sort().join(',')!=='batchKey,operationId,phase'||params.get('phase')!=='finish')throw new RuntimeContractError('runtime_operation_rejected');
+ const batchKey=params.get('batchKey'),operationId=diagnosticId(params.get('operationId')),expected=new Date(Date.parse(frozen.startedAt)+8*3600000).toISOString().slice(0,10)+'/'+String(frozen.slot).padStart(2,'0');
+ if(!automationId||!operationId||batchKey!==expected)throw new RuntimeContractError('runtime_operation_rejected');
+ const base={status:'ok',readbackContract:FINISH_READBACK_CONTRACT,batchKey,operationId,attributed:false,operationKnown:false,operationState:null,conclusion:'not_confirmed',batch:null,work:null};
+ const attributed=await db.prepare("SELECT id FROM runtime_logs WHERE request_id=? AND correlation_id=? AND event='request_started' AND json_extract(metadata_json,'$.route')='/api/site/research/batch/finish' AND json_extract(metadata_json,'$.sourceRevision')=? AND json_extract(metadata_json,'$.configHash')=? AND json_extract(metadata_json,'$.bootstrapSource')=? AND json_extract(metadata_json,'$.runStartedAt')=? AND json_extract(metadata_json,'$.slot')=? LIMIT 1").bind(await logReference(operationId),await logReference(automationId),frozen.sourceRevision,frozen.configHash,frozen.bootstrapSource,frozen.startedAt,frozen.slot).first();
+ if(!attributed)return base;
+ const clock=at.toISOString();
+ const row=await db.prepare(`SELECT b.key,b.status,b.slot,b.started_at,b.finished_at,b.closed_at,b.close_reason,o.state operation_state,o.known operation_known,o.ended_at operation_ended,o.started_at operation_started,o.reason operation_reason,(${noActiveBatchWorkAt('?').replaceAll('research_batches.','b.')}) idle,
+   (SELECT count(*) FROM research_ingestion_work w WHERE w.origin_batch_key=b.key AND w.status='pending') pending_items,
+   (SELECT coalesce(sum(records),0) FROM research_ingestion_work w WHERE w.origin_batch_key=b.key AND w.status='pending') pending_records
+   FROM research_batches b JOIN research_operations o ON o.id=? AND o.request_id=? AND o.batch_key=b.key AND o.phase='batch_finish' WHERE b.key=? AND b.mode='scheduled'`).bind(clock,clock,'request:'+operationId,operationId,batchKey).first();
+ if(!row||row.operation_started<row.started_at)return {...base,attributed:true};
+ const operationKnown=!!row.operation_ended&&row.operation_known===1&&['ok','deferred','failed'].includes(row.operation_state);
+ const pendingItems=Number(row.pending_items),active=!row.idle;
+ const finished=row.status==='finished'&&!!row.finished_at&&row.finished_at<=clock&&pendingItems===0&&!active;
+ const interrupted=row.status==='interrupted'&&!!row.closed_at&&row.closed_at<=clock;
+ const conclusion=finished?'batch_finished':interrupted?'batch_interrupted':active?'in_flight':operationKnown&&row.operation_state==='deferred'&&row.operation_reason==='ingestion_pending'&&pendingItems>0?'pending':'needs_review';
+ return {...base,attributed:true,operationKnown,operationState:row.operation_state,conclusion,batch:{...batchLifecycle(row,at),startedAt:row.started_at,finishedAt:row.finished_at,closedAt:row.closed_at},work:{pendingItems,pendingRecords:Number(row.pending_records),active}};
+}
+
 /** Explicit write-side closure. Never invoked by GET readback. Expired leases
  * are fenced at the database clock; captured work and uncertain receipts remain. */
 export async function reconcileCollection(db:any,body:any,frozen:any,automationId:string|null,at=new Date()){

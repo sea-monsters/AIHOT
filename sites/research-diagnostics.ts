@@ -20,6 +20,7 @@ for(const code of ['local_rules_only','no_queued_in_cohort','no_new_ready_in_coh
 codes.add('diagnostic_write_unconfirmed');
 for(const code of ['commit_unconfirmed','request_outcome_unconfirmed','needs_review'])codes.add(code);
 codes.add('manifest_retry');
+codes.add('finish_batch_reconciled');
 codes.add('automation_clock_changed');
 // Diagnostic vocabulary is independent of the runner's continuation policy.
 // These codes retain acknowledged deferrals and hard-stop evidence alike.
@@ -41,9 +42,10 @@ export function safeSlotResult(value:any){
   collectionStopReason:value?.collectionStopReason?diagnosticCode(value.collectionStopReason):null,coverage:{expectedSources:diagnosticCount(value?.coverage?.expectedSources),attemptedSources:diagnosticCount(value?.coverage?.attemptedSources),completeSources:diagnosticCount(value?.coverage?.completeSources)},
   stepsOmitted:Math.max(0,(Array.isArray(value?.steps)?value.steps.length:0)-128),
   collectionReadback:value?.collectionReadback?{known:value.collectionReadback.known===true,operationId:diagnosticId(value.collectionReadback.operationId),conclusion:['not_confirmed','terminal','settled','in_flight','needs_review'].includes(value.collectionReadback.conclusion)?value.collectionReadback.conclusion:'not_confirmed',mayFinish:value.collectionReadback.mayFinish===true,batchStatus:diagnosticStatus(value.collectionReadback.batchStatus),pendingItems:diagnosticCount(value.collectionReadback.pendingItems),pendingRecords:diagnosticCount(value.collectionReadback.pendingRecords),active:value.collectionReadback.active===true}:null,
+  finishReadback:value?.finishReadback?{operationId:diagnosticId(value.finishReadback.operationId),operationKnown:value.finishReadback.operationKnown===true,conclusion:['not_confirmed','batch_finished','batch_interrupted','pending','in_flight','needs_review'].includes(value.finishReadback.conclusion)?value.finishReadback.conclusion:'not_confirmed',batchStatus:diagnosticStatus(value.finishReadback.batchStatus),pendingItems:diagnosticCount(value.finishReadback.pendingItems),pendingRecords:diagnosticCount(value.finishReadback.pendingRecords)}:null,
   goals:Object.fromEntries(goalKeys.map(key=>{const goal=value?.goals?.[key];return [key,{status:goalStatus(goal?.status),reason:goal?.reason?diagnosticCode(goal.reason):null,sourceDay:diagnosticDay(goal?.sourceDay),reportDate:diagnosticDay(goal?.reportDate),...(['review_committed_state','next_scheduled_window','separate_authorized_workflow','none'].includes(goal?.nextAction)?{nextAction:goal.nextAction}:{})}]})),
   steps:(Array.isArray(value?.steps)?value.steps:[]).slice(0,128).map((step:any)=>({
-   phase:['plan','brief','local_recovery','metadata','scoring','local_scoring','daily','start','collection','head','continuation','persist','finish','collection_readback','collection_reconcile'].includes(step?.phase)?step.phase:'other',
+   phase:['plan','brief','local_recovery','metadata','scoring','local_scoring','daily','start','collection','head','continuation','persist','finish','finish_readback','collection_readback','collection_reconcile'].includes(step?.phase)?step.phase:'other',
    status:diagnosticStatus(step?.status),reason:step?.reason?diagnosticCode(step.reason):null,blocked:step?.blocked?diagnosticCode(step.blocked):null,
    cohort:['current','previous_day'].includes(step?.cohort)?step.cohort:null,
    ...Object.fromEntries(progress.map(key=>[key,diagnosticCount(step?.[key])])),
