@@ -93,3 +93,60 @@ test('trusted fairness survives collector slice restarts and preserves head prog
  assert.equal(f.sql.prepare("SELECT value FROM research_settings WHERE key=?").get('collection-budget:'+f.key)!.value,'5');
  }finally{f.sql.close()}
 });
+
+test('after a settled Crossref read timeout, deadline deferral and 429, only an untouched source resumes',async()=>{
+ const {initResearch,syncSource}=await import('./research.ts'),{RESEARCH_SOURCES}=await import('./research-config.ts');
+ const f=setup(),fetchBefore=globalThis.fetch;const touched:string[]=[];
+ const ids=['ieee-ted','ieee-edl','iop-sst','ieee-sensors'];
+ const sync=(id:string,resume=false)=>syncSource(f.db,{...RESEARCH_SOURCES.find(s=>s.id===id)!,rss:null},1,f.key,'internal',new Date().toISOString(),{},15000,undefined,undefined,true,resume);
+ const setting=f.sql.prepare('INSERT INTO research_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
+ const checked=(r:any)=>JSON.parse(String(f.sql.prepare('SELECT details_json FROM research_runs WHERE id=?').get(r.runId)?.details_json));
+ const afterWait=()=>collectBatchSlice(f.db,f.key,async id=>{touched.push(id);return sync(id,true)},{maxMs:30000,maxCalls:3,concurrency:1,resumeAfterCooldown:true});
+ try{
+  await initResearch(f.db);f.sql.prepare('UPDATE research_batches SET sources_json=? WHERE key=?').run(JSON.stringify(ids),f.key);
+  let get=0;
+  globalThis.fetch=async input=>{
+   assert.equal(new URL(String(input)).hostname,'api.crossref.org');get++;
+   if(get===1)return new Response(new ReadableStream({start(c){c.error(new DOMException('fixture timeout','TimeoutError'))}}));
+   if(get===2)return new Response('',{status:429,headers:{'retry-after':'60'}});
+   return Response.json({message:{items:[]}});
+  };
+  const timeout=await sync(ids[0]!);assert.equal(checked(timeout).cooldownSettlement,'registry_read_timeout');
+  setting.run('crossref_http_next',new Date(Date.now()+31000).toISOString());
+  const deferred=await sync(ids[1]!);assert.equal(checked(deferred).cooldownSettlement,'before_dispatch',JSON.stringify({stages:deferred.stages,pages:deferred.crossrefPages,reason:deferred.deferredReason,closed:deferred.closedAt,error:deferred.error}));assert.equal(get,1);
+  f.sql.prepare("DELETE FROM research_settings WHERE key='crossref_http_next'").run();
+  const limited=await sync(ids[2]!);assert.equal(limited.error,'Crossref HTTP 429');assert.equal(get,2);
+  assert.equal((await afterWait()).calls,0,'do not dispatch before cooldown');
+  const expired=new Date(Date.now()-1000).toISOString();
+  setting.run('crossref_http_cooldown',expired);
+  setting.run('collection-stop:'+f.key,JSON.stringify({reason:'crossref_rate_limit',retryAt:expired}));
+  f.sql.prepare("DELETE FROM research_settings WHERE key='crossref_http_next'").run();
+  const noProof=checked(deferred);
+  f.sql.prepare("UPDATE research_runs SET details_json=json_remove(details_json,'$.cooldownSettlement') WHERE id=?").run(deferred.runId);
+  assert.equal((await afterWait()).reason,'collection_unknown');
+  f.sql.prepare('UPDATE research_runs SET details_json=? WHERE id=?').run(JSON.stringify(noProof),deferred.runId);
+  // Even a terminal row with our marker cannot silence contradictory journal evidence.
+  const now=new Date().toISOString();
+  f.sql.prepare("INSERT INTO research_operations(id,request_id,run_id,batch_key,phase,state,severity,known,reason,started_at,ended_at,observed_at) VALUES('unknown-write','fixture',?,?,'crossref_commit','unknown','error',0,'database_unknown',?,?,?)").run(timeout.runId,f.key,now,now,now);
+  assert.equal((await afterWait()).reason,'collection_unknown');
+  assert.deepEqual(touched,[]);assert.equal(get,2);
+  f.sql.prepare("DELETE FROM research_operations WHERE id='unknown-write'").run();
+  const r=await afterWait();assert.equal(r.calls,1);
+  assert.deepEqual(touched,[ids[3]]);assert.equal(get,3);
+  assert.equal(r.diagnostics.pageAttempts,3,'retain debits for the timed-out read and 429');
+  const finished=await finishBatch(f.db,f.key,new Date(),{deferBrief:true});
+  assert.equal(finished.batchStatus,'finished');assert.equal(finished.status,'partial');assert.equal(finished.attemptedSources,4);assert.equal(finished.completeSources,0);
+ }finally{globalThis.fetch=fetchBefore;f.sql.close()}
+});
+
+test('a source deferred at the Crossref lock before dispatch has a terminal no-dispatch receipt',async()=>{
+ const {initResearch,syncSource}=await import('./research.ts'),{RESEARCH_SOURCES}=await import('./research-config.ts'),f=setup(),original=globalThis.fetch;let sent=0;
+ try{
+  await initResearch(f.db);
+  f.sql.prepare("INSERT INTO research_settings(key,value) VALUES('crossref_http_lock',?)").run(new Date(Date.now()+60000).toISOString()+'|fixture-other');
+  globalThis.fetch=async()=>{sent++;throw Error('must not dispatch')};
+  const r=await syncSource(f.db,{...RESEARCH_SOURCES.find(x=>x.id===f.ids[0])!,rss:null},1,f.key,'internal',new Date().toISOString(),{},15000);
+  assert.deepEqual([r.status,r.deferredReason,r.cooldownSettlement,r.crossrefPages.length,sent],['deferred','lock_busy','before_dispatch',0,0]);
+  assert.equal(f.sql.prepare("SELECT value FROM research_settings WHERE key='crossref_http_lock'").get()?.value.endsWith('|fixture-other'),true);
+ }finally{globalThis.fetch=original;f.sql.close();}
+});

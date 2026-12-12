@@ -7,6 +7,15 @@ const parse=(s:any,f:any)=>{try{return JSON.parse(s)}catch{return f}};
 export const headAge=(s:any)=>String(s.crossref&&'lastHeadAttemptAt' in s.crossref?s.crossref.lastHeadAttemptAt||'':s.crossref?.headPlannedThrough||'');
 export const headOrder=(a:any,b:any)=>headAge(a).localeCompare(headAge(b))||a.id.localeCompare(b.id);
 export function collectionStopped(result:any){return !!result?.code||['unknown','interrupted'].includes(result?.status)||result?.collectionControl?.stop===true||/HTTP 429|shared cooldown/.test(result?.error||'');}
+// These are source-terminal failures, not evidence that a failed page is complete.
+export function cooldownSettlement(result:any,phase:string|null,reason:string|null){
+ if(!result.finishedAt||result.closedAt)return null;
+ const pages=result.crossrefPages,stages=result.stages;
+ if(!Array.isArray(pages)||!stages)return null;
+ if(result.status==='deferred'&&['deadline','lock_busy'].includes(result.deferredReason)&&!result.error&&!pages.length&&stages.crossref==='not_attempted'&&['not_attempted','not_configured'].includes(stages.publisherRss))return 'before_dispatch';
+ if(result.status==='error'&&result.error==='Crossref request incomplete'&&!result.deferredReason&&phase==='crossref_read'&&reason==='network_timeout'&&pages.length===1&&pages[0]?.status==='failed'&&stages.crossref==='failed'&&['stored','not_attempted','not_configured'].includes(stages.publisherRss))return 'registry_read_timeout';
+ return null;
+}
 export async function collectionControl(db:any,batchKey:string|null,at=new Date(),resumeAfterCooldown=false,runtimeBudget?:RuntimeBudget):Promise<any>{
  const cycle=collectionCycle(at.toISOString(),batchKey);
  const rows=(await db.prepare("SELECT key,value FROM research_settings WHERE key IN ('crossref_http_cooldown',?,?)").bind('collection-stop:'+cycle,'collection-budget:'+cycle).all()).results;
@@ -27,11 +36,27 @@ export async function collectionControl(db:any,batchKey:string|null,at=new Date(
  const expected:string[]=parse(batch.sources_json,[]),states=(await db.prepare("SELECT key,value FROM research_settings WHERE key LIKE 'crossref:%'").all()).results;
  const byId=new Map<string,any>(states.map((r:any)=>[r.key.slice(9),parse(r.value,{})]));
  const pages=(id:string)=>{const s=byId.get(id);return s?.cycle?.key===cycle?s.cycle.pages:0};
- const runs=(await db.prepare('SELECT source_id,status,finished_at,details_json,close_reason FROM research_runs WHERE batch_key=? ORDER BY started_at,id').bind(batchKey).all()).results;
+ const runs=(await db.prepare('SELECT id,source_id,status,finished_at,details_json,close_reason FROM research_runs WHERE batch_key=? ORDER BY started_at,id').bind(batchKey).all()).results;
  if(runs.some((r:any)=>r.close_reason==='client_canceled'||['unknown','interrupted'].includes(r.status)))return {stop:true,scope:'batch',reason:runs.some((r:any)=>r.close_reason==='client_canceled')?'collection_canceled':'collection_unknown',nextAction:'readback_reconcile',...batchLifecycle(batch,at)};
  if(saved&&resumeAfterCooldown){
   const known429=(r:any)=>r.status==='error'&&['Crossref HTTP 429','Crossref HTTP 429 shared cooldown'].includes(parse(r.details_json,{})?.error);
-  if(!runs.some(known429)||runs.some((r:any)=>r.status!=='running'&&!r.finished_at||!known429(r)&&!['ok','backfill_pending','running'].includes(r.status)))return {stop:true,scope:'batch',reason:'collection_unknown',nextAction:'readback_reconcile'};
+   const blocked={stop:true,scope:'batch',reason:'collection_unknown',nextAction:'readback_reconcile'};
+   if(!runs.some(known429))return blocked;
+   const settled=new Map<string,string>();
+   for(const r of runs){
+    if(r.status==='running')continue; // Existing coordinator/source leases still fence concurrent writes.
+    if(!Number.isFinite(Date.parse(r.finished_at||'')))return blocked;
+    if(known429(r)||['ok','backfill_pending'].includes(r.status))continue;
+    const d=parse(r.details_json,{});
+    if(r.close_reason||d.finishedAt!==r.finished_at||d.status!==r.status)return blocked;
+    const kind=cooldownSettlement(d,d.cooldownFailurePhase??null,d.cooldownFailureReason??null);
+    if(!kind||d.cooldownSettlement!==kind)return blocked;
+    settled.set(r.id,kind);
+   }
+   if(settled.size){
+    const journal=(await db.prepare("SELECT run_id,phase,state,known,ended_at,reason,provider FROM research_operations WHERE batch_key=? AND run_id IN (SELECT value FROM json_each(?)) AND (ended_at IS NULL OR known<>1 OR state IN ('unknown','started'))").bind(batchKey,JSON.stringify([...settled.keys()])).all()).results;
+    if(journal.some((o:any)=>!(settled.get(o.run_id)==='registry_read_timeout'&&o.phase==='crossref_read'&&o.provider==='crossref'&&o.state==='unknown'&&o.reason==='network_timeout'&&o.ended_at)))return blocked;
+   }
   // Resume only never-admitted sources. Empty page arrays alone do not prove
   // that a previous request was never dispatched; keep every prior run fenced.
   const pending=await db.prepare("SELECT 1 AS n FROM research_ingestion_work WHERE origin_batch_key=? AND status='pending' LIMIT 1").bind(batchKey).first();

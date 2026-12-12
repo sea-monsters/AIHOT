@@ -1,8 +1,24 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-12-01T00:47:00Z",
+  "latestVersion": "2026-12-12T13:10:05Z",
   "releases": [
+    {
+      "id": "hkis-crossref-cooldown-settlement-20261212",
+      "at": "2026-12-12T13:10:05Z",
+      "kind": "fix",
+      "basis": "record",
+      "title": "冷却后只继续尚未尝试的论文信源",
+      "body": [
+        "Crossref 共享冷却结束后，只有已经确认收尾、没有未知写入的读取超时和派发前暂缓才不再阻挡其他信源；不重发同批已入场信源，不放宽未知写入拦截。"
+      ],
+      "sources": [
+        {
+          "label": "冷却续采验收",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-cooldown-settlement.md"
+        }
+      ]
+    },
     {
       "id": "hkis-finish-readback-20261201",
       "at": "2026-12-01T00:47:00Z",
