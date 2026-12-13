@@ -1,8 +1,24 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-12-12T13:10:05Z",
+  "latestVersion": "2026-12-13T15:02:19Z",
   "releases": [
+    {
+      "id": "hkis-research-progress-paged-read-20261213",
+      "at": "2026-12-13T15:02:19Z",
+      "kind": "fix",
+      "basis": "record",
+      "title": "研究进展页改用分批读取",
+      "body": [
+        "按稳定论文标识分批计算筛选与统计，仅为当前 24 篇读取完整记录；保留全库统计、搜索、日期切换及分页，不触发采集或模型调用。"
+      ],
+      "sources": [
+        {
+          "label": "进展页 Worker 回归",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-research-progress-read.md"
+        }
+      ]
+    },
     {
       "id": "hkis-crossref-cooldown-settlement-20261212",
       "at": "2026-12-12T13:10:05Z",

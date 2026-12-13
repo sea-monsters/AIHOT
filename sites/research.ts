@@ -32,7 +32,7 @@ import {processingStatus,processingConfig,processRecent,attachAnalyses,currentAn
 import {monthWindow,inUpdateWindow,PIPELINE_VERSION,ANALYSIS_SCHEMA,digest,metadataFields,analysisFields} from './research-pipeline.ts';
 import {validateScheduleMirror,researchSchedule} from './research-schedule.ts';
 import {writeLog,runtimeLogStatement} from './runtime-logs.ts';
-import {buildResearchView} from './research-views.ts';
+import {researchViewAccumulator} from './research-views.ts';
 import {readKeywordMap} from './keyword-map.ts';
 import {buildWeeklyDigest} from './weekly.ts';
 import {localHour} from './daily-domain.ts';
@@ -82,10 +82,34 @@ async function repairLegacyFeedDescriptions(db:any){
  return rows.length>=600||records.length>=600;
 }
 async function refreshStoredRules(db:any){const rows=(await db.prepare('SELECT * FROM research_papers WHERE rule_version<>? AND priority>=0 AND metadata_status<>? LIMIT 5000').bind(RULE_VERSION,'pending').all()).results;for(let i=0;i<rows.length;i+=50){await db.batch(rows.slice(i,i+50).map((row:any)=>{const p=evaluate(rowPaper(row));return db.prepare('UPDATE research_papers SET topics_json=?,relevance=?,priority=?,reasons_json=?,rule_version=? WHERE id=?').bind(JSON.stringify(p.topics),p.relevance,p.priority,JSON.stringify(p.reasons),RULE_VERSION,row.id)}));}return rows.length>=5000;}
-export function decodePaperRow(r:any):Paper&Record<string,any>{const p={id:r.id,doi:r.doi,title:r.title,url:r.url,publisher:r.publisher,journal:r.journal,sourceId:r.source_id,issn:r.issn,publishedAt:r.published_at,datePrecision:r.date_precision,authors:parse(r.authors_json),affiliations:parse(r.affiliations_json),abstract:r.abstract,keywords:parse(r.keywords_json),topics:parse(r.topics_json),provenance:parse(r.provenance_json,{}),relevance:r.relevance,priority:r.priority,reasons:parse(r.reasons_json),ruleVersion:r.rule_version,sourceIndexedAt:r.source_indexed_at,discovery:'database',metadataStatus:r.metadata_status,firstSeen:r.first_seen,lastSeen:r.last_seen,updatedAt:r.updated_at,contentHash:r.content_hash,metadataRevision:r.metadata_revision||0,metadataCheckedAt:r.metadata_checked_at};return {...p,scoreAvailability:ruleScoreAvailability(p)};}
+export function decodePaperRow(r:any):Paper&{id:string}&Record<string,any>{const p={id:r.id,doi:r.doi,title:r.title,url:r.url,publisher:r.publisher,journal:r.journal,sourceId:r.source_id,issn:r.issn,publishedAt:r.published_at,datePrecision:r.date_precision,authors:parse(r.authors_json),affiliations:parse(r.affiliations_json),abstract:r.abstract,keywords:parse(r.keywords_json),topics:parse(r.topics_json),provenance:parse(r.provenance_json,{}),relevance:r.relevance,priority:r.priority,reasons:parse(r.reasons_json),ruleVersion:r.rule_version,sourceIndexedAt:r.source_indexed_at,discovery:'database',metadataStatus:r.metadata_status,firstSeen:r.first_seen,lastSeen:r.last_seen,updatedAt:r.updated_at,contentHash:r.content_hash,metadataRevision:r.metadata_revision||0,metadataCheckedAt:r.metadata_checked_at};return {...p,scoreAvailability:ruleScoreAvailability(p)};}
 /** Enrich only when a response consumes evidence; aggregate readers use decodePaperRow. */
 export function rowPaper(r:any):Paper&Record<string,any>{return enrichPaperRow(decodePaperRow(r));}
 export function enrichPaperRow(p:Paper&Record<string,any>){return {...p,scoreAvailability:ruleScoreAvailability(p),metadata:paperMetadata(p),categories:paperCategories(p),classificationUpdatedAt:p.provenance?.keywordEvidence?.updatedAt||null,classificationRevision:p.provenance?.keywordEvidence?.revision||0};}
+// The catalogue is scanned in key order. Only the displayed page needs full rows.
+const FEED_SCAN_SIZE=128;
+export async function readResearchFeed(db:any,params:URLSearchParams,signal?:AbortSignal){
+ const query=!!params.get('q')?.trim(),view=researchViewAccumulator(params,'feed');
+ const provenance=query?'authors_json,affiliations_json,provenance_json':`CASE WHEN json_valid(provenance_json) THEN json_object(
+  'abstract',json_extract(provenance_json,'$.abstract'),'publishedAt',json_extract(provenance_json,'$.publishedAt'),
+  'publicationDates',json_object('online',json_extract(provenance_json,'$.publicationDates.online'))) ELSE '{}' END AS provenance_json`;
+ const columns='id,doi,title,url,publisher,source_id,published_at,date_precision,first_seen,priority,abstract,keywords_json,'+provenance;
+ let after:string|null=null;
+ for(;;){
+  signal?.throwIfAborted();
+  const statement:string='SELECT '+columns+' FROM research_papers WHERE priority>=0'+(after===null?'':' AND id>?')+' ORDER BY id LIMIT ?';
+  const parameters:(string|number)[]=after===null?[FEED_SCAN_SIZE]:[after,FEED_SCAN_SIZE];
+  const rows:any[]=(await db.prepare(statement).bind(...parameters).all()).results;
+  for(const row of rows)view.add(decodePaperRow(row));
+  if(rows.length<FEED_SCAN_SIZE)break;
+  after=rows.at(-1).id;
+ }
+ const result=view.finish();if(!result.papers.length)return result;
+ signal?.throwIfAborted();
+ const {results:rows}=await db.prepare('SELECT * FROM research_papers WHERE id IN ('+result.papers.map(()=>'?').join(',')+')').bind(...result.papers.map(p=>p.id)).all();
+ const byId=new Map<string,ReturnType<typeof decodePaperRow>>(rows.map((r:any)=>[r.id,decodePaperRow(r)]));
+ return {...result,papers:result.papers.flatMap(p=>{const row=byId.get(p.id);return row?[enrichPaperRow({...row,...p})]:[];})};
+}
 async function hash(s:string){const a=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(a)).map(n=>n.toString(16).padStart(2,'0')).join('').slice(0,32);}
 export function combine(old:Paper,incoming:Paper):Paper{if(old.provenance.abstract==='publisher-rss'&&/^(?:Publication date:|Advanced (?:Electronic|Optical) Materials\s*,|physica status solidi\s*\(a\)\s*,)/i.test(old.abstract||'')){old={...old,abstract:null,provenance:{...old.provenance,abstract:null}};}const p={...incoming,provenance:{...old.provenance,...incoming.provenance}};if(!incoming.provenance.recordType){p.provenance.recordType=old.provenance.recordType;p.provenance.recordTypeSource=old.provenance.recordTypeSource;}if(old.provenance.metadataEvidence||incoming.provenance.metadataEvidence)p.provenance.metadataEvidence=mergeMetadata(old.provenance.metadataEvidence,incoming.provenance.metadataEvidence?.sources||[],new Date().toISOString());
  // Stable field precedence prevents source-format differences from invalidating the same paper every run.
@@ -328,6 +352,10 @@ async function researchApiInner(request:Request,env:any,runtimeBudget?:RuntimeBu
  }
  // The theme GET is a query-only companion to publicational status; no source initialization.
  if(request.method==='GET'&&path==='/api/site/research/themes'){const papers=(await db.prepare('SELECT * FROM research_papers WHERE priority>=0 ORDER BY id').all()).results.map(decodePaperRow);return json({topics:themeSummaries(await attachAnalyses(db,papers),new Date(),true),total:papers.length,multipleMembership:true});}
+ if(request.method==='GET'&&path==='/api/site/research/feed'){
+  try{return json(await readResearchFeed(db,u.searchParams,request.signal));}
+  catch{if(!request.signal.aborted)console.warn('HKIS_RESEARCH_FEED_UNAVAILABLE',JSON.stringify({sourceRevision:builtSourceRevision()}));return json({code:'research_feed_unavailable'},503);}
+ }
  await initResearch(db);assertRuntimeBudget(runtimeBudget);
  if(path==='/api/site/research/processing'&&request.method==='GET'){try{return json(await processingStatus(db,env,{limit:u.searchParams.get('limit')||undefined,after:u.searchParams.get('after')||undefined,state:u.searchParams.get('state')||undefined,paperIds:u.searchParams.has('paperIds')?u.searchParams.get('paperIds')!.split(','):undefined}))}catch(e){return json({code:e instanceof AIError?e.code:'status_unavailable'},e instanceof AIError?e.status:503)}}
  if(request.method==='POST'){const origin=request.headers.get('origin');if(origin&&origin!==u.origin)return json({code:'origin_rejected',error:'Forbidden'},403);let body:any;if(Number(request.headers.get('content-length'))>24000)return json({error:'Request too large'},413);try{body=await request.json()}catch{return json({code:'invalid_json',error:'Invalid JSON'},400)};
@@ -355,10 +383,6 @@ async function researchApiInner(request:Request,env:any,runtimeBudget?:RuntimeBu
  if(path==='/api/site/research/daily/calendar')return json(await dailyCalendarRead(db,u.searchParams));
  if(path==='/api/site/research/daily')return json(await dailyRead(db,u.searchParams));
  if(path.startsWith('/api/site/research/daily/papers/')){const parts=path.slice('/api/site/research/daily/papers/'.length).split('/');if(parts.length!==2)return json({error:'Not found'},404);let ids:string[];try{ids=parts.map(decodeURIComponent)}catch{return json({error:'Not found'},404)}const paper=await dailyPaperRead(db,ids[0],ids[1]);return paper?json(paper):json({error:'Not found'},404);}
- if(path==='/api/site/research/feed'){
-  const rows=(await db.prepare('SELECT * FROM research_papers WHERE priority>=0').all()).results;
-  const view=buildResearchView(rows.map(decodePaperRow),u.searchParams,'feed');return json({...view,papers:view.papers.map(enrichPaperRow)});
- }
  if(path==='/api/site/research/keyword-map')return json(await readKeywordMap(db,u.searchParams));
  if(path==='/api/site/research/weekly'){
   const rows=(await db.prepare('SELECT * FROM research_papers WHERE priority>=0').all()).results;
