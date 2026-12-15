@@ -1,8 +1,24 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-12-15T01:14:48Z",
+  "latestVersion": "2026-12-15T12:48:00Z",
   "releases": [
+    {
+      "id": "hkis-scheduled-finish-latency-20261215",
+      "at": "2026-12-15T12:48:00Z",
+      "kind": "fix",
+      "basis": "record",
+      "title": "为已接收的论文保留本地落库时间",
+      "body": [
+        "定时采集的收尾区分数据库入场检查和已获租约的落库时间，仍受原批次硬截止约束。只有确认提交后才继续下一段；不重采、不增加模型或页预算。"
+      ],
+      "sources": [
+        {
+          "label": "待落库故障与云端回归",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-scheduled-finish-latency.md"
+        }
+      ]
+    },
     {
       "id": "hkis-crossref-reserved-no-dispatch-20261215",
       "at": "2026-12-15T01:14:48Z",

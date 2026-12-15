@@ -22,7 +22,7 @@ function runtimeOwner(request:Request,env:any){
  if(request.method==='POST'&&hasOrigin&&request.headers.get('x-hkis-request')!=='1')throw new AIError('request_marker_required',403,'Marker required');
 }
 export async function researchRuntimeApi(request:Request,env:any){
- const url=new URL(request.url),id=diagnosticId(request.headers.get('x-hkis-operation-id'))||crypto.randomUUID(),automationId=diagnosticId(request.headers.get('x-hkis-automation-id')),revision=builtSourceRevision();
+ const requestStartedAt=Date.now(),url=new URL(request.url),id=diagnosticId(request.headers.get('x-hkis-operation-id'))||crypto.randomUUID(),automationId=diagnosticId(request.headers.get('x-hkis-automation-id')),revision=builtSourceRevision();
  let description:any=null,specialPath:string|null=null,startedPath:string|null=null;
  const respond=(data:any,status=200)=>{
   const headers=new Headers({'cache-control':'no-store','x-hkis-execution-contract':EXECUTION_CONTRACT,'x-hkis-operation-id':id,'x-hkis-runtime-contract':RUNTIME_CONTRACT});
@@ -52,7 +52,7 @@ export async function researchRuntimeApi(request:Request,env:any){
   const body=runtimeOperationBody(path,await readBody(request),frozen);
   if(path==='/api/site/research/batch/reconcile')return respond(await reconcileCollection(env.DB,body,frozen,automationId));
   const maintenance=typeof body.sourceDay==='string'?await assertMaintenanceTarget(env.DB,{sourceDay:body.sourceDay,reportDate:reportDay(body.sourceDay)},new Date(),{allowCompleted:path==='/api/site/research/daily/generate'}):undefined;
-  const budget=frozenRuntimeBudget(frozen,maintenance);
+  const budget=frozenRuntimeBudget(frozen,maintenance,requestStartedAt);
   delete body.sourceDay;
   const headers=new Headers(request.headers);for(const name of Object.values(RUNTIME_HEADERS))headers.delete(name);headers.set('x-hkis-operation-id',id);
   specialPath=path==='/api/site/research/run/plan'||path==='/api/site/research/brief/prepare'?path:null;
