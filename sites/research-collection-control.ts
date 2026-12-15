@@ -13,6 +13,7 @@ export function cooldownSettlement(result:any,phase:string|null,reason:string|nu
  const pages=result.crossrefPages,stages=result.stages;
  if(!Array.isArray(pages)||!stages)return null;
  if(result.status==='deferred'&&['deadline','lock_busy'].includes(result.deferredReason)&&!result.error&&!pages.length&&stages.crossref==='not_attempted'&&['not_attempted','not_configured'].includes(stages.publisherRss))return 'before_dispatch';
+ if(result.status==='deferred'&&result.deferredReason==='deadline'&&!result.error&&pages.length===1&&pages[0]?.status==='attempted'&&pages[0]?.noDispatch===true&&stages.crossref==='not_attempted'&&['not_attempted','not_configured'].includes(stages.publisherRss))return 'reserved_no_dispatch';
  if(result.status==='error'&&result.error==='Crossref request incomplete'&&!result.deferredReason&&phase==='crossref_read'&&reason==='network_timeout'&&pages.length===1&&pages[0]?.status==='failed'&&stages.crossref==='failed'&&['stored','not_attempted','not_configured'].includes(stages.publisherRss))return 'registry_read_timeout';
  return null;
 }

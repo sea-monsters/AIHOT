@@ -150,3 +150,33 @@ test('a source deferred at the Crossref lock before dispatch has a terminal no-d
   assert.equal(f.sql.prepare("SELECT value FROM research_settings WHERE key='crossref_http_lock'").get()?.value.endsWith('|fixture-other'),true);
  }finally{globalThis.fetch=original;f.sql.close();}
 });
+
+test('mixed cooldown resumes only untouched sources after a reserved page misses its HTTP dispatch deadline',async t=>{
+ const {initResearch,syncSource}=await import('./research.ts'),{RESEARCH_SOURCES}=await import('./research-config.ts'),{OperationTrace}=await import('./research-operations.ts'),{collectionControl}=await import('./research-collection-control.ts');
+ const f=setup(),original=globalThis.fetch,setting=f.sql.prepare('INSERT INTO research_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
+ const ids=['ieee-ted','iop-sst','ieee-sensors'];let sent=0;
+ try{
+  await initResearch(f.db);f.sql.prepare('UPDATE research_batches SET sources_json=? WHERE key=?').run(JSON.stringify(ids),f.key);
+  t.mock.timers.enable({apis:['Date'],now:Date.now()});
+  class LateConnect extends OperationTrace{
+   override async begin(...args:Parameters<InstanceType<typeof OperationTrace>['begin']>){await super.begin(...args);if(args[0]==='crossref_connect')t.mock.timers.tick(14000);}
+  }
+  const run=(id:string,trace?:InstanceType<typeof OperationTrace>)=>syncSource(f.db,{...RESEARCH_SOURCES.find(s=>s.id===id)!,rss:null},1,f.key,'internal',new Date().toISOString(),{},15000,undefined,trace,true);
+  globalThis.fetch=async()=>{sent++;return new Response('',{status:429,headers:{'retry-after':'60'}})};
+  const d=await run(ids[0]!,new LateConnect(f.db,f.key,ids[0]!,Date.now()+15000));assert.deepEqual([d.status,d.deferredReason,d.crossrefPages.map((x:any)=>x.status),d.stages.crossref,sent],['deferred','deadline',['attempted'],'not_attempted',0]);
+  f.sql.prepare("DELETE FROM research_settings WHERE key='crossref_http_next'").run();
+  const limited=await run(ids[1]!);assert.equal(limited.error,'Crossref HTTP 429');assert.equal(sent,1);
+  const expired=new Date(Date.now()-1000).toISOString();setting.run('crossref_http_cooldown',expired);setting.run('collection-stop:'+f.key,JSON.stringify({reason:'crossref_rate_limit',retryAt:expired}));
+  assert.equal(d.cooldownSettlement,'reserved_no_dispatch');assert.equal(d.channels.crossref,'not_attempted');
+  const now=new Date().toISOString(),control=()=>collectionControl(f.db,f.key,new Date(),true);
+  f.sql.prepare("INSERT INTO research_operations(id,request_id,run_id,batch_key,phase,state,severity,known,reason,started_at,ended_at,observed_at) VALUES('unknown-dispatch-write','fixture',?,?,'crossref_commit','unknown','error',0,'database_unknown',?,?,?)").run(d.runId,f.key,now,now,now);
+  assert.equal((await control()).reason,'collection_unknown');assert.equal(sent,1);
+  f.sql.prepare("DELETE FROM research_operations WHERE id='unknown-dispatch-write'").run();
+  assert.deepEqual((await control()).dispatchableSources,[ids[2]]);
+  let resumed:string[]=[];globalThis.fetch=async()=>{sent++;return Response.json({message:{items:[]}})};
+  const result=await collectBatchSlice(f.db,f.key,async id=>{resumed.push(id);return syncSource(f.db,{...RESEARCH_SOURCES.find(s=>s.id===id)!,rss:null},1,f.key,'internal',new Date().toISOString(),{},15000,undefined,undefined,true,true)},{maxMs:30000,maxCalls:3,concurrency:1,resumeAfterCooldown:true});
+  assert.deepEqual([resumed,result.calls,sent],[[ids[2]],1,2]);
+  assert.equal(result.diagnostics.pageAttempts,3,'keep the reservation debit even without issued HTTP');
+  assert.equal((await finishBatch(f.db,f.key,new Date(),{deferBrief:true})).batchStatus,'finished');
+ }finally{globalThis.fetch=original;f.sql.close()}
+});

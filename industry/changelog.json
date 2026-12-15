@@ -1,8 +1,24 @@
 {
   "schemaVersion": 1,
   "timeZone": "Asia/Shanghai",
-  "latestVersion": "2026-12-13T15:02:19Z",
+  "latestVersion": "2026-12-15T01:14:48Z",
   "releases": [
+    {
+      "id": "hkis-crossref-reserved-no-dispatch-20261215",
+      "at": "2026-12-15T01:14:48Z",
+      "kind": "fix",
+      "basis": "record",
+      "title": "区分已扣预算但未发出的采集请求",
+      "body": [
+        "已扣页预算、但能证明没有发出 Crossref 请求时，不把该来源当作成功。冷却结束后仅允许继续其他未开始的来源；未知写入仍拦截，不重跑旧批次。"
+      ],
+      "sources": [
+        {
+          "label": "采集边界与回归",
+          "url": "https://github.com/sea-monsters/AIHOT/blob/main/docs/hkis-crossref-reserved-no-dispatch.md"
+        }
+      ]
+    },
     {
       "id": "hkis-research-progress-paged-read-20261213",
       "at": "2026-12-13T15:02:19Z",
